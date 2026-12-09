@@ -1,0 +1,15 @@
+{
+  "name": "astcc-plugin-e2e",
+  "private": true,
+  "description": "Playwright end-to-end suite for the Course Customizer plugin.",
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:headed": "playwright test --headed",
+    "e2e:ui": "playwright test --ui",
+    "e2e:report": "playwright show-report",
+    "e2e:codegen": "playwright codegen ${E2E_BASE_URL:-https://kalbakrav-co-il.ddev.site}"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0"
+  }
+}

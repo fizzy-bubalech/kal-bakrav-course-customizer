@@ -1,0 +1,75 @@
+name: Tests
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    name: PHP syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+      - name: Lint every plugin file
+        run: |
+          set -euo pipefail
+          find src -name '*.php' -not -path '*/vendor/*' -print0 \
+            | xargs -0 -n1 -P4 php -l
+
+  unit:
+    name: Unit and fuzz
+    runs-on: ubuntu-latest
+    needs: syntax
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+      - name: Install test dependencies
+        run: composer install --working-dir=tests --no-interaction --prefer-dist
+      - name: PHPUnit
+        run: ./tests/vendor/bin/phpunit --no-coverage
+      - name: Known-bug run (informational, must not break the build)
+        run: ./tests/vendor/bin/phpunit --no-coverage --group known-bug || true
+      - name: Fuzz, fixed seed
+        run: php tests/fuzz/fuzz.php --iterations=50000 --seed=1
+      - name: Fuzz, long randomized
+        run: php tests/fuzz/fuzz.php --iterations=500000
+
+  e2e:
+    name: Playwright against staging
+    runs-on: ubuntu-latest
+    needs: unit
+    if: ${{ vars.E2E_BASE_URL != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+        env:
+          E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
+          E2E_STUDENT_USER: ${{ secrets.E2E_STUDENT_USER }}
+          E2E_STUDENT_PASS: ${{ secrets.E2E_STUDENT_PASS }}
+          E2E_ADMIN_USER: ${{ secrets.E2E_ADMIN_USER }}
+          E2E_ADMIN_PASS: ${{ secrets.E2E_ADMIN_PASS }}
+          E2E_QUIZ_PATH: ${{ vars.E2E_QUIZ_PATH }}
+          E2E_COUNT_EXERCISE_ID: ${{ vars.E2E_COUNT_EXERCISE_ID }}
+          E2E_TIME_EXERCISE_ID: ${{ vars.E2E_TIME_EXERCISE_ID }}
+          E2E_EXERCISE_ID: ${{ vars.E2E_EXERCISE_ID }}
+          E2E_REPORT_EXERCISES: ${{ vars.E2E_REPORT_EXERCISES }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
