@@ -15,14 +15,15 @@ down:
 restart:
     ddev restart
 
-dev2main:
+# Promote dev to main. Bump the version and tag before running this.
+release:
   git fetch --all
-  git checkout main 
-  git rm -rf .
-  git checkout dev -- .
-  git rm -rf workflow-scripts/
-  git commit 
+  git checkout main
+  git merge --no-ff dev
   git push origin main
+  git checkout dev
+  git merge main
+  git push origin dev
 
 # List all tickets
 tickets:

@@ -9,7 +9,61 @@ WordPress plugin for LearnDash course customization.
 - Admin UI/JS/CSS: `src/admin/`
 - Front-end assets: `src/js/` and `src/includes/js/`
 - Composer dependencies: `src/composer.json`
-- No test suite or static analysis yet. See `docs/tech-debt/05-tooling-upgrades.md`.
+- No test suite or static analysis yet. See `docs/tech-debt/05-tooling-upgrades.md` and `ASTCC-TOOL-002`.
+
+## Roles and access
+
+- The maintainer is a **developer, not the site owner**. The plugin was written for the owner.
+- The site owner is a non-technical business owner. The site is hosted and managed by a
+  non-technical hosting company on the uPress platform.
+- Production access: WordPress admin UI plus no-password SSH to the site account
+  (`kalbakra@s-vps-il-1046.upress.host`). No hosting-panel, database-console, or
+  root access.
+- Releases are installed manually by the developer via
+  **Plugins → Add New → Upload Plugin**.
+- Ask the host or owner for anything outside that access, in plain business language
+  ("a `.sql` file of the database", "a full backup link"), never in technical jargon.
+
+## Production stack
+
+Keep these in sync with the staging site. Verify on the server, do not guess.
+
+| Item | Value |
+| --- | --- |
+| PHP | 8.3.x |
+| Database | MariaDB 10.6.x |
+| WordPress | 7.2 |
+| Table prefix | `ini_` |
+| LearnDash | 4.22.x |
+| Theme | `hello-theme-child-master` |
+| Object cache | uPress Memcached drop-in (`wp-content/object-cache.php`) |
+| PHP limits | memory 256M, upload/post 64M, `max_execution_time` 0 |
+
+The plugin itself must declare `Requires PHP: 8.3` and target PHP 8.3, not 8.1.
+Tests and CI must run on the production PHP minor.
+
+## Branch and release workflow
+
+- `dev` is the working branch. All ticket work is committed there.
+- `main` is release-only. It must not carry work that `dev` does not have.
+- One commit per ticket, with the ticket ID in the subject:
+  `fix(ASTCC-SEC-001): remove debug logging`.
+- Promotion: `git checkout main && git merge --no-ff dev`, then bump version, update the
+  README changelog, tag, push, and merge back into `dev`.
+- Never use the old destructive `dev2main` recipe (copy `dev` over `main` with
+  `git rm -rf .`). It discards history and silently drops `workflow-scripts/`.
+- Version bumps happen at release, never per commit. Production and `dev` must never
+  share a version number with different code.
+- `workflow-scripts/` is dev-only local tooling and is not part of the release.
+
+## Local staging
+
+- Staging runs in ddev, matching the production PHP and MariaDB minor versions.
+- The site lives outside this repository, at `~/Projects/kalbakrav.co.il/public_html`.
+- The plugin in staging is a symlink to this repository's `src/`, never a copy.
+- Database dumps and `wp-content` archives contain real student data. Keep them outside
+  the repository, never commit them, never attach them to a ticket, and delete any
+  server-side export after transfer.
 
 ## Tickets are the source of truth
 
@@ -49,7 +103,7 @@ Rules:
 
 ## Conventions
 
-- Target PHP 8.1+ and WordPress 6.2+ (the code uses `%i` in `$wpdb->prepare`).
+- Target PHP 8.3+ and WordPress 7.2+ (the code uses `%i` in `$wpdb->prepare`).
 - Escape output: `esc_html`, `esc_attr`, `wp_kses_post`, `wp_json_encode`.
 - Never trust client validation; validate and authorize in PHP.
 - Avoid `error_log()` of request bodies, answers, nonces, or expressions.
