@@ -65,6 +65,29 @@ Put int(EXPRESSION) around a *whole* expression to force an int output.
 1. After activation, visit the 'Course Customizer' menu in the WordPress admin panel
 2. Set up exercises in the 'Exercises' submenu
 
+## Local ticket tracking
+
+Tech-debt and refactor work is tracked in plain Markdown under `docs/tickets/`. No network, tokens, or external tracker required.
+
+```bash
+just tickets
+just tickets-p0
+just ticket ASTCC-SEC-001
+just start ASTCC-SEC-001
+just done ASTCC-SEC-001
+just tickets-index
+```
+
+Direct CLI:
+
+```bash
+python3 scripts/tickets.py list
+python3 scripts/tickets.py show ASTCC-SEC-001
+python3 scripts/tickets.py list --json
+```
+
+See `docs/tickets/README.md` for the format and `AGENTS.md` for agent conventions. The original analysis snapshot is in `docs/tech-debt/`.
+
 
 ## Changelog
 
