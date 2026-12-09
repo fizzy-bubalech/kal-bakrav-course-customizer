@@ -1,29 +1,28 @@
-# Local development
-
-_default:
-    @just --list
-
-# Start the DDEV project
+_default: 
+  @just -l
+[working-directory: '/home/ast/Projects/kalbakrav.co.il']
 up:
+    sudo systemctl start docker
     ddev start
 
-# Stop the DDEV project
+[working-directory: '/home/ast/Projects/kalbakrav.co.il']
 down:
     ddev stop
+    sudo systemctl stop docker
+    sudo systemctl stop docker.socket
 
-# Restart the DDEV project
+[working-directory: '/home/ast/Projects/kalbakrav.co.il']
 restart:
     ddev restart
 
-# Overwrite main with dev and push (destructive)
 dev2main:
-    git fetch --all
-    git checkout main
-    git rm -rf .
-    git checkout dev -- .
-    git rm -rf workflow-scripts/
-    git commit
-    git push origin main
+  git fetch --all
+  git checkout main 
+  git rm -rf .
+  git checkout dev -- .
+  git rm -rf workflow-scripts/
+  git commit 
+  git push origin main
 
 # List all tickets
 tickets:
