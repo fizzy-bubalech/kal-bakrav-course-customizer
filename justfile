@@ -15,6 +15,16 @@ down:
 restart:
     ddev restart
 
+# Overwrite main with dev and push (destructive)
+dev2main:
+    git fetch --all
+    git checkout main
+    git rm -rf .
+    git checkout dev -- .
+    git rm -rf workflow-scripts/
+    git commit
+    git push origin main
+
 # List all tickets
 tickets:
     python3 scripts/tickets.py list
