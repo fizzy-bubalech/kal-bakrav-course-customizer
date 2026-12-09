@@ -41,4 +41,21 @@ so changes can be verified before they reach the owner's live site.
 ### 2026-12-09
 
 - Verified SSH access and prod stack; DB 570 MB, uploads 295 MB, prefix `ini_`.
-- Exporting from the site account to `~/astcc-export/`, then pulling locally.
+- Exported from the site account (`wp db export` + `wp-content` tarball), pulled locally,
+  checksum-verified, and deleted the server-side copies.
+- Assembled `~/Projects/kalbakrav.co.il/public_html`: real `wp-content`, stock WordPress
+  7.2 core (the earlier file-only export was truncated), prod `wp-config.php` with local
+  DB credentials, `WP_DEBUG`/`WP_DEBUG_LOG`, `DISABLE_WP_CRON`.
+- ddev v1.25.6, docker 29.10.1; project `kalbakrav-co-il`, PHP 8.3.37, MariaDB 10.6.
+- Imported the 570 MB database; 43,509 + 2,703 + 1 URL replacements to
+  `https://kalbakrav-co-il.ddev.site`.
+- Plugin loaded as a symlink to this repo's `src/` via
+  `.ddev/docker-compose.plugin.yaml`, which bind-mounts the repo at its host path.
+- Deactivated locally: `wp-2fa`, `simple-cloudflare-turnstile`, `payplus-payment-gateway`,
+  `woo-cardcom-payment-gateway`, `woo-tazman-payment-gateway`, `pixelyoursite`.
+- Added `ddev/ddev-memcached` so the uPress object-cache drop-in actually works.
+- Smoke so far: home 200, `wp-login.php` 200, course and quiz pages 200 with LearnDash
+  markup, `ini_exercises` 15 rows, `ini_results` 3,593 rows, object cache set/get works,
+  `debug.log` shows the same third-party notices as production.
+- Remaining: admin login (password reset pending user choice), admin exercise edit,
+  XLSX report smoke.
