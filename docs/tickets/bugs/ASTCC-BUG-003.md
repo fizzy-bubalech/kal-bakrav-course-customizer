@@ -31,4 +31,15 @@ Also fix `floatval` min input if the DB column stays integer.
 
 ## Work log
 
-<!-- Add dated notes here. -->
+### 2026-12-09
+
+Reproduced on the local staging copy (prod DB, PHP 8.3.37):
+
+- `update_exercise_min()` is declared `void` (`src/includes/class-astcc-database-manager.php:110-127`)
+  and never returns a value, so `$result` in `handle_inline_edit` is always `null`.
+- `src/includes/class-astcc-admin.php:217` tests `if ($result)`, so the handler always reports
+  `Update failed` even when the `UPDATE` succeeded.
+- Verified the write itself works: setting exercise 1 `min` to 2 persisted, then restored to 1.
+- Verified capability gate: user 8 has `manage_options`.
+
+The bug is worse than "treats any truthy return as success": success is impossible to report.

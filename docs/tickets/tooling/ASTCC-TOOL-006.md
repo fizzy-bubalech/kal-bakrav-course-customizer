@@ -59,3 +59,10 @@ so changes can be verified before they reach the owner's live site.
   `debug.log` shows the same third-party notices as production.
 - Remaining: admin login (password reset pending user choice), admin exercise edit,
   XLSX report smoke.
+- Admin data pipeline verified headlessly: `get_exercises_results_by_id` returns 3,593 rows
+  across 15 exercises, user lookup works, and XLSX generation writes a valid file.
+- Found a real production bug in the process, recorded in `ASTCC-BUG-003`:
+  `update_exercise_min()` returns `void`, so the inline-edit AJAX handler always answers
+  `Update failed` although the database write succeeds.
+- Admin page cookies cannot be minted from CLI for a browser session, so final UI clicks
+  (exercise edit, report download) are confirmed by the maintainer.
