@@ -4,6 +4,7 @@
  * Plugin Name: Course Customizer php8.1
  * Description: Adds custom database tables for storing additional data and custom filters to inject user result data into courses.
  * Version: 0.3.7
+ * Requires PHP: 8.3
  * Author: AST
  */
 
