@@ -1046,7 +1046,7 @@ class ASTCC_Database_Manager
              FROM {$this->wpdb->prefix}results r
              JOIN {$this->wpdb->prefix}exercises e ON r.exercise_id = e.exercise_id
              WHERE e.exercise_id IN ($placeholders)
-             ORDER BY r.exercise_id, r.result_date DESC",
+             ORDER BY r.exercise_id, r.result_date DESC, r.result_id DESC",
             $integer_ids
         );
 

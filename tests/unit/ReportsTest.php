@@ -33,6 +33,24 @@ final class ReportsTest extends TestCase
         $this->assertSame([7 => 'Existing learner', 999 => 'user deleted'], $names);
     }
 
+    /** @see ASTCC-BUG-016 */
+    public function test_result_column_keeps_only_each_users_latest_attempt(): void
+    {
+        $reports = $this->reports();
+        $sheet = (new Spreadsheet())->getActiveSheet();
+        $results = [
+            ['user_id' => 7, 'result' => '30'],
+            ['user_id' => 9, 'result' => '40'],
+            ['user_id' => 7, 'result' => '10'],
+            ['user_id' => 9, 'result' => '20'],
+        ];
+
+        $reports->write_result_column($sheet, 'B', $results, [7 => 2, 9 => 3]);
+
+        $this->assertSame('30', $sheet->getCell('B2')->getValue());
+        $this->assertSame('40', $sheet->getCell('B3')->getValue());
+    }
+
     /** @see ASTCC-SEC-003 */
     public function test_untrusted_cells_are_explicit_strings_not_formulas(): void
     {

@@ -28,6 +28,9 @@ Author: AST
 
 - **Manage Exercises**: Add, edit, and delete custom exercises
 - **Manage Results**: View, filter, and manage user results for exercises
+- **Admin Reports**: Export a workbook with one cell per learner and exercise. The cell
+  holds that learner's latest attempt, ordered by `result_date DESC, result_id DESC`.
+  Older attempts are not included. Formula-looking text stays an explicit string cell.
 
 ### Shortcodes
 
