@@ -418,14 +418,13 @@ run cp "$REPO_ROOT/.distignore" "$BUILD_ROOT/.distignore"
 run_in_staging ddev exec bash "$REPO_ROOT/$VERIFY_ARCHIVE" "$ZIP" "$PLUGIN_SLUG"
 
 stage "Run staging activation smoke"
-( cd "$STAGING_PROJECT" && \
+run_in_staging ddev exec env \
     ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 \
     WP_ENVIRONMENT_TYPE=staging \
     WP_ROOT="$STAGING_WP_ROOT" \
     ASTCC_EXPECTED_WP_ROOT="$STAGING_WP_ROOT" \
     ASTCC_TEST_ALLOWED_HOSTS="$STAGING_HOSTS" \
-    bash "$REPO_ROOT/$ACTIVATION_SMOKE" "$ZIP" "$PLUGIN_SLUG" ) \
-    || die "activation smoke failed; the original plugin must be restored before retrying"
+    bash "$REPO_ROOT/$ACTIVATION_SMOKE" "$ZIP" "$PLUGIN_SLUG"
 
 stage "Create annotated tag"
 run git tag -a "$TARGET" -m "Release $TARGET"

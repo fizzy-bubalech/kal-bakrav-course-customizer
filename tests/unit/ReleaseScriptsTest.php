@@ -146,6 +146,11 @@ final class ReleaseScriptsTest extends TestCase
         $this->assertStringContainsString('just sync', $script);
         $this->assertStringContainsString('ASTCC_ALLOW_DESTRUCTIVE_TESTS=1', $script);
         $this->assertStringContainsString('WP_ENVIRONMENT_TYPE=staging', $script);
+        $this->assertStringContainsString(
+            'run_in_staging ddev exec env \\',
+            $script,
+            'Activation smoke must receive its container WP_ROOT inside ddev.'
+        );
         $this->assertStringContainsString('tests/release/verify-archive.sh', $script);
         $this->assertStringContainsString('tests/release/activation-smoke.sh', $script);
         $this->assertStringContainsString("--exclude='/vendor/'", $script);
