@@ -312,10 +312,10 @@ function setupTimeInputs(questionItem, originalInput, questionId) {
     return { wrap, input };
   }
 
-  // Minutes capped at 59 to match the TIME regex (([0-5]?\d) for the minutes
-  // group). Seconds also 0-59. Anything outside that range would fail
-  // validation anyway.
-  const minutesField = makeField("דקות", "time-minutes-input", 59);
+  // Minutes are total minutes, so durations above 24 hours are allowed when
+  // the exercise bounds permit them. Seconds stay 0-59, matching the server
+  // conversion. Anything outside that range fails validation anyway.
+  const minutesField = makeField("דקות", "time-minutes-input");
   const secondsField = makeField("שניות", "time-seconds-input", 59);
 
   container.appendChild(minutesField.wrap);
@@ -498,25 +498,45 @@ function showAnswerPopup(inputElement, message, isValid) {
   }
 }
 
+// Parse MM:SS or HH:MM:SS into total seconds, mirroring the server conversion
+// in ASTCC_Utilities::time_to_seconds(). Bare seconds are ambiguous and are
+// rejected. Total minutes above 59 and hours above 23 stay valid; the exercise
+// min/max bounds decide whether the duration is acceptable.
+function parseTimeAnswerToSeconds(answer) {
+  if (typeof answer !== "string") return null;
+
+  const parts = answer.trim().split(":");
+  if (parts.length !== 2 && parts.length !== 3) return null;
+
+  const values = [];
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return null;
+    const value = Number(part);
+    if (!Number.isSafeInteger(value)) return null;
+    values.push(value);
+  }
+
+  let hours = 0;
+  let minutes;
+  let seconds;
+  if (values.length === 3) {
+    [hours, minutes, seconds] = values;
+    if (minutes > 59 || seconds > 59) return null;
+  } else {
+    [minutes, seconds] = values;
+    if (seconds > 59) return null;
+  }
+
+  const total = hours * 3600 + minutes * 60 + seconds;
+  return Number.isSafeInteger(total) ? total : null;
+}
+
 // Validate answer
 function isAnswerValid(answer, exercise_type, min = 1, max = 9999) {
   try {
     if (exercise_type === "TIME") {
-      if (typeof answer !== "string") return "Invalid input type";
-
-      answer = answer.trim();
-      const timeRegex = /^(?:(?:([01]?\d|2[0-3]):)?([0-5]?\d):)?([0-5]?\d)$/;
-      const matches = answer.match(timeRegex);
-
-      if (!matches) return "X";
-
-      const [_, hours, minutes, seconds] = matches;
-      if (!minutes) return "X";
-
-      const time =
-        (hours ? parseInt(hours) : 0) * 3600 +
-        (minutes ? parseInt(minutes) : 0) * 60 +
-        (parseInt(seconds) || 0);
+      const time = parseTimeAnswerToSeconds(answer);
+      if (time === null) return "X";
 
       if (time < min) return "מהר מדי";
       if (time > max) return "לאט מדי";
@@ -650,17 +670,15 @@ async function submitAllAnswers() {
     return true;
   } catch (error) {
     console.error("Error submitting answers:", error);
-    showPopupErrorAndReload();
-    throw error;
+    // Keep the answers and submission ID intact so retrying reuses the same
+    // attempt identity. The server treats a same-ID retry as idempotent.
+    showInitializationError(
+      "There was an error saving your answers. Please try again.",
+    );
+    return false;
   } finally {
     CourseCustomizer.submissionInProgress = false;
   }
-}
-
-// Show error popup and reload
-function showPopupErrorAndReload() {
-  alert("There was an error. Please try again.");
-  location.reload();
 }
 
 // Handle button clicks

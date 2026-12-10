@@ -16,7 +16,7 @@ Total: 45
 | [ASTCC-BUG-006](bugs/ASTCC-BUG-006.md) | p1 | bug | backend | done | Fix quiz handler caching, null guards, and LearnDash ID mapping |
 | [ASTCC-BUG-007](bugs/ASTCC-BUG-007.md) | p1 | bug | frontend | done | Fix frontend user results table controls and filters |
 | [ASTCC-BUG-008](bugs/ASTCC-BUG-008.md) | p1 | bug | frontend | done | Fix admin results add/edit and display |
-| [ASTCC-BUG-009](bugs/ASTCC-BUG-009.md) | p1 | bug | backend | open | Fix answer validation parity, uninitialized results, and duplicate submissions |
+| [ASTCC-BUG-009](bugs/ASTCC-BUG-009.md) | p1 | bug | backend | done | Fix answer validation parity, uninitialized results, and duplicate submissions |
 | [ASTCC-BUG-015](bugs/ASTCC-BUG-015.md) | p1 | bug | backend | done | Handle deleted users in report exports |
 | [ASTCC-BUG-016](bugs/ASTCC-BUG-016.md) | p1 | bug | backend | open | Preserve intended attempts in report exports |
 | [ASTCC-BUG-017](bugs/ASTCC-BUG-017.md) | p1 | bug | frontend | done | Support mixed tracked and ordinary quiz questions |

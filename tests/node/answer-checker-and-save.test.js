@@ -280,3 +280,134 @@ test("empty property response shows an error without disabling native navigation
   assert.equal(buttons.checkSingle.disabled, false);
   assert.equal(quizContent.children[0]?.id, "courseCustomizerError");
 });
+
+test("TIME validation allows durations above 24 hours within exercise bounds", () => {
+  const { context } = loadAnswerChecker();
+
+  assert.equal(context.isAnswerValid("24:00:00", "TIME", 1, 90000), true);
+  assert.equal(context.isAnswerValid("25:00:00", "TIME", 1, 90000), true);
+  assert.equal(context.isAnswerValid("1500:00", "TIME", 1, 90000), true);
+  assert.equal(context.isAnswerValid("1441:00", "TIME", 1, 86460), true);
+
+  assert.equal(
+    context.isAnswerValid("25:00:01", "TIME", 1, 90000),
+    "לאט מדי",
+  );
+  assert.equal(context.isAnswerValid("1500:00", "TIME", 1, 89999), "לאט מדי");
+});
+
+test("TIME validation matches server format rules", () => {
+  const { context } = loadAnswerChecker();
+
+  assert.equal(context.isAnswerValid("0:00", "TIME", 0, 100), true);
+  assert.equal(context.isAnswerValid("59:59", "TIME", 0, 3599), true);
+  assert.equal(context.isAnswerValid("5:60", "TIME", 0, 100), "X");
+  assert.equal(context.isAnswerValid("1:60:00", "TIME", 0, 100), "X");
+  assert.equal(context.isAnswerValid("25:00:60", "TIME", 0, 100), "X");
+  assert.equal(context.isAnswerValid("1:2:3:4", "TIME", 0, 100), "X");
+  assert.equal(context.isAnswerValid("ab:cd", "TIME", 0, 100), "X");
+  assert.equal(context.isAnswerValid("", "TIME", 0, 100), "X");
+});
+
+test("bare seconds are rejected while zero is valid when min is zero", () => {
+  const { context } = loadAnswerChecker();
+
+  assert.equal(context.isAnswerValid("90", "TIME", 0, 100), "X");
+  assert.equal(context.isAnswerValid("5", "TIME", 0, 100), "X");
+  assert.equal(context.isAnswerValid("0", "TIME", 0, 100), "X");
+
+  assert.equal(context.isAnswerValid("0", "COUNT", 0, 10), true);
+  assert.equal(context.isAnswerValid("0:00", "TIME", 0, 10), true);
+  assert.equal(context.isAnswerValid("0", "COUNT", 1, 10), "בטוח? תבדוק שוב");
+  assert.equal(context.isAnswerValid("0:00", "TIME", 1, 10), "מהר מדי");
+});
+
+function submissionHarness(fetchImpl) {
+  const quizContent = createElement("div");
+  quizContent.getAttribute = (name) =>
+    name === "data-quiz-meta"
+      ? JSON.stringify({ quiz_post_id: 99 })
+      : null;
+
+  const { context } = loadAnswerChecker({
+    document: {
+      querySelector(selector) {
+        return selector === ".wpProQuiz_content" ? quizContent : null;
+      },
+    },
+    fetch: fetchImpl,
+  });
+  context.myAjax = { ajaxurl: "/ajax", nonce: "nonce" };
+  useQuestionProperties(
+    context,
+    { 10: { exercise_type: "COUNT", min: 1, max: 10 } },
+    { 10: true },
+  );
+  context.CourseCustomizer.validAnswers = { 10: "5" };
+
+  return { context, quizContent };
+}
+
+test("failed submission keeps answers and reuses the same ID on retry", async () => {
+  const requests = [];
+  let callNumber = 0;
+  const reloads = [];
+  const { context, quizContent } = submissionHarness(async (url, options) => {
+    callNumber += 1;
+    requests.push(new URLSearchParams(options.body));
+    if (callNumber === 1) {
+      return { ok: false, status: 500 };
+    }
+    return {
+      ok: true,
+      json: async () => ({ success: true, data: { redirect_url: null } }),
+    };
+  });
+  context.location = {
+    reload() {
+      reloads.push(true);
+    },
+  };
+
+  const firstAttempt = await context.submitAllAnswers();
+  const firstSubmissionId = context.CourseCustomizer.submissionId;
+
+  assert.equal(firstAttempt, false);
+  assert.ok(firstSubmissionId);
+  assert.deepEqual({ ...context.CourseCustomizer.validAnswers }, { 10: "5" });
+  assert.equal(quizContent.children[0]?.id, "courseCustomizerError");
+  assert.equal(reloads.length, 0);
+
+  const retryAttempt = await context.submitAllAnswers();
+
+  assert.equal(retryAttempt, true);
+  assert.equal(requests.length, 2);
+  assert.equal(
+    requests[0].get("submission_id"),
+    requests[1].get("submission_id"),
+  );
+  assert.equal(requests[1].get("submission_id"), firstSubmissionId);
+  assert.equal(context.CourseCustomizer.submissionId, null);
+  assert.deepEqual({ ...context.CourseCustomizer.validAnswers }, { 10: "5" });
+});
+
+test("a concurrent second submit is ignored while one is in progress", async () => {
+  let releaseRequest;
+  const { context } = submissionHarness(
+    () =>
+      new Promise((resolve) => {
+        releaseRequest = resolve;
+      }),
+  );
+
+  const firstAttempt = context.submitAllAnswers();
+  const secondAttempt = await context.submitAllAnswers();
+
+  assert.equal(secondAttempt, false);
+
+  releaseRequest({
+    ok: true,
+    json: async () => ({ success: true, data: { redirect_url: null } }),
+  });
+  assert.equal(await firstAttempt, true);
+});
