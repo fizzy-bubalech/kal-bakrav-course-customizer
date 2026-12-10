@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Course Customizer
  * Description: Adds custom database tables for storing additional data and custom filters to inject user result data into courses.
- * Version: 0.4.0
+ * Version: 0.4.1-rc1
  * Requires at least: 7.2
  * Requires PHP: 8.3
  * License: AGPL-3.0-or-later
@@ -11,7 +11,7 @@
  * Author: AST
  */
 
-define("COURSE_CUSTOMIZER_VERSION", "0.4.0");
+define("COURSE_CUSTOMIZER_VERSION", "0.4.1-rc1");
 
 if (!defined("ABSPATH")) {
     exit(); // Exit if accessed directly
