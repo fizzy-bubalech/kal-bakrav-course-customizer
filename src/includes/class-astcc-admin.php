@@ -74,8 +74,39 @@ class ASTCC_Admin
      */
     public function display_plugin_admin_page()
     {
+        if (isset($_POST["astcc_save_uninstall_settings"])) {
+            $this->save_uninstall_settings();
+        }
+
         include_once plugin_dir_path(dirname(__FILE__)) .
             "admin/partials/course-customizer-admin-display.php";
+    }
+
+    /**
+     * Persist the uninstall data-removal opt-in.
+     *
+     * @return void
+     */
+    private function save_uninstall_settings()
+    {
+        if (!isset($_POST["astcc_uninstall_nonce"]) ||
+            !wp_verify_nonce($_POST["astcc_uninstall_nonce"], "astcc_uninstall_settings")) {
+            wp_die("Security check failed");
+        }
+
+        if (!current_user_can("manage_options")) {
+            wp_die("Unauthorized");
+            return;
+        }
+
+        $delete_data = isset($_POST["astcc_uninstall_delete_data"]) &&
+            $_POST["astcc_uninstall_delete_data"] === "1";
+
+        update_option(
+            ASTCC_Uninstaller::OPT_IN_OPTION,
+            $delete_data ? "1" : "0",
+            false
+        );
     }
 
     public function display_reports_page()

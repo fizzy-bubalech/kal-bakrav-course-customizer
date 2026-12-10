@@ -285,16 +285,51 @@ final class SourcePolicyTest extends TestCase
     /**
      * ASTCC-SEC-008: uninstall must ask before dropping student data.
      */
-    #[Group('known-bug')]
     public function test_uninstall_requires_opt_in(): void
     {
         $path = dirname(__DIR__, 2) . '/src/uninstall.php';
         $contents = (string) file_get_contents($path);
 
-        $dropsData = (bool) preg_match('/DROP\s+TABLE/i', $contents);
-        $checksOptIn = (bool) preg_match('/(get_option|get_site_option)\s*\(/i', $contents);
+        $this->assertStringNotContainsString('DROP TABLE', $contents);
 
-        $this->assertFalse($dropsData && !$checksOptIn, 'uninstall.php drops student tables unconditionally.');
+        $policyPath = dirname(__DIR__, 2) . '/src/includes/class-astcc-uninstaller.php';
+        $policy = (string) file_get_contents($policyPath);
+
+        $this->assertMatchesRegularExpression('/get_option\s*\(/', $policy);
+        $this->assertMatchesRegularExpression(
+            '/if\s*\(\s*\$delete_data\s*\)\s*\{\s*self::drop_custom_tables\s*\(/',
+            $policy
+        );
+        $this->assertStringContainsString(
+            'DROP TABLE IF EXISTS {$wpdb->prefix}results, {$wpdb->prefix}exercises',
+            $policy
+        );
+    }
+
+    /**
+     * ASTCC-SEC-008: the existing settings page owns the explicit opt-in form.
+     */
+    public function test_uninstall_opt_in_form_uses_capability_and_nonce(): void
+    {
+        $admin = (string) file_get_contents(
+            dirname(__DIR__, 2) . '/src/includes/class-astcc-admin.php'
+        );
+        $this->assertStringContainsString('astcc_uninstall_settings', $admin);
+        $this->assertStringContainsString('current_user_can("manage_options")', $admin);
+        $this->assertMatchesRegularExpression(
+            '/update_option\s*\(\s*ASTCC_Uninstaller::OPT_IN_OPTION,[\s\S]*?false\s*\)/',
+            $admin
+        );
+
+        $form = (string) file_get_contents(
+            dirname(__DIR__, 2) . '/src/admin/partials/course-customizer-admin-display.php'
+        );
+        $this->assertStringContainsString('name="astcc_uninstall_delete_data"', $form);
+        $this->assertStringContainsString(
+            'wp_nonce_field("astcc_uninstall_settings", "astcc_uninstall_nonce")',
+            $form
+        );
+        $this->assertStringContainsString('Student data is kept by default.', $form);
     }
 
 }

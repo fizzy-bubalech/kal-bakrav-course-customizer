@@ -29,6 +29,7 @@ require_once __DIR__ . '/TestCase.php';
 $includes = dirname(__DIR__) . '/src/includes/';
 
 require_once $includes . 'class-astcc-database-manager.php';
+require_once $includes . 'class-astcc-uninstaller.php';
 require_once $includes . 'class-astcc-utilities.php';
 require_once $includes . 'class-astcc-quiz-handler.php';
 require_once $includes . 'class-astcc-expression-evaluator.php';

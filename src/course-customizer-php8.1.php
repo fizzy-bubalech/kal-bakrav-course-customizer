@@ -15,6 +15,7 @@ if (!defined("ABSPATH")) {
 }
 
 require_once __DIR__ . "/includes/class-astcc-database-manager.php";
+require_once __DIR__ . "/includes/class-astcc-uninstaller.php";
 require_once __DIR__ . "/includes/class-astcc-utilities.php";
 require_once __DIR__ . "/includes/class-astcc-quiz-handler.php";
 require_once __DIR__ . "/includes/class-astcc-expression-evaluator.php";
