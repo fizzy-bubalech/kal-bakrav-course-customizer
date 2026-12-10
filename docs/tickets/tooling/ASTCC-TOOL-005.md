@@ -7,7 +7,7 @@ type: "chore"
 area: "backend"
 milestone: "tooling"
 created: "2026-12-09"
-updated: "2026-12-09"
+updated: "2026-12-10"
 ---
 ## Summary
 
@@ -38,3 +38,8 @@ means dependency resolution, linting, and testing all target the wrong language 
 - Header and Composer platform updated to 8.3.
 - Vendor tree not yet regenerated against the 8.3 platform; do that once staging is up
   and can verify the plugin still loads.
+
+### 2026-12-10
+
+- Vendor tree regenerated against the PHP 8.3 platform as part of ASTCC-SEC-011.
+  Dependency versions and audit evidence are recorded on that ticket.

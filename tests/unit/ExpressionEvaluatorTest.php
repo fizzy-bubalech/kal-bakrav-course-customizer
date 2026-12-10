@@ -284,6 +284,20 @@ final class ExpressionEvaluatorTest extends TestCase
     }
 
     /**
+     * The real Symfony parser must bound nesting instead of exhausting the process.
+     *
+     * @see ASTCC-SEC-011
+     */
+    public function test_deeply_nested_expression_is_rejected_without_crashing(): void
+    {
+        $expression = str_repeat('(', 300) . '1' . str_repeat(')', 300);
+
+        $result = $this->evaluator()->process_expression([0, $expression]);
+
+        $this->assertSame('Error: Invalid expression syntax.', $result);
+    }
+
+    /**
      * Rendered output must not expose the expression, variable names, or metric values.
      *
      * @see ASTCC-SEC-004

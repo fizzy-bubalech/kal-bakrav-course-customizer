@@ -57,7 +57,7 @@ Total: 45
 | [ASTCC-SEC-006](security/ASTCC-SEC-006.md) | p1 | security | frontend | done | Harden output escaping, JS embedding, and CDN assets |
 | [ASTCC-SEC-008](security/ASTCC-SEC-008.md) | p1 | security | backend | done | Require opt-in before deleting data on uninstall |
 | [ASTCC-SEC-010](security/ASTCC-SEC-010.md) | p1 | security | backend | done | Enforce quiz prerequisites server side |
-| [ASTCC-SEC-011](security/ASTCC-SEC-011.md) | p1 | security | backend | open | Upgrade vulnerable Composer dependencies |
+| [ASTCC-SEC-011](security/ASTCC-SEC-011.md) | p1 | security | backend | done | Upgrade vulnerable Composer dependencies |
 | [ASTCC-SEC-007](security/ASTCC-SEC-007.md) | p2 | security | backend | open | Fix redirect option storage, autoload, and nonce actions |
 
 ## tooling

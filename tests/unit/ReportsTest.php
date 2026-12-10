@@ -14,11 +14,46 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 final class ReportsTest extends TestCase
 {
-    private function reports(): ASTCC_Reports
+    private function reports(?ASTCC_Database_Manager $databaseManager = null): ASTCC_Reports
     {
         Functions\when('add_action')->justReturn(null);
 
-        return new ASTCC_Reports(Mockery::mock(ASTCC_Database_Manager::class));
+        return new ASTCC_Reports($databaseManager ?? Mockery::mock(ASTCC_Database_Manager::class));
+    }
+
+    /**
+     * The real report builder must write the latest attempt per learner as plain text.
+     *
+     * @see ASTCC-SEC-003
+     * @see ASTCC-BUG-016
+     */
+    public function test_report_builder_writes_latest_results_as_explicit_strings(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $databaseManager->shouldReceive('get_exercises_by_id')->with([5])->andReturn([
+            ['exercise_id' => 5, 'exercise_name' => 'Pushups', 'exercise_description' => ''],
+        ]);
+        $databaseManager->shouldReceive('get_exercises_results_by_id')->with([5])->andReturn([
+            5 => [
+                ['user_id' => 7, 'result' => '=1+1'],
+                ['user_id' => 9, 'result' => '20'],
+                ['user_id' => 7, 'result' => '99'],
+            ],
+        ]);
+        Functions\when('get_users')->alias(static fn(array $args): array => [
+            (object) ['ID' => 7, 'display_name' => 'Existing learner'],
+            (object) ['ID' => 9, 'display_name' => '=cmd'],
+        ]);
+
+        $sheet = $this->reports($databaseManager)->build_report_spreadsheet([5])->getActiveSheet();
+
+        $this->assertSame('Pushups', $sheet->getCell('B1')->getValue());
+        $this->assertSame('Existing learner', $sheet->getCell('A2')->getValue());
+        $this->assertSame('=cmd', $sheet->getCell('A3')->getValue());
+        $this->assertSame('=1+1', $sheet->getCell('B2')->getValue());
+        $this->assertSame('20', $sheet->getCell('B3')->getValue());
+        $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('B2')->getDataType());
+        $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('B3')->getDataType());
     }
 
     /** @see ASTCC-BUG-015 */
