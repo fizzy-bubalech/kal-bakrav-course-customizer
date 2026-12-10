@@ -372,8 +372,12 @@ class ASTCC_Database_Manager
      */
     public function insert_results_into_wp_results_table(array $results): bool
     {
-        $table_name = $this->wpdb->prefix . "results";
-        $success = true;
+        if ($results === []) {
+            return false;
+        }
+        if ($this->wpdb->query('START TRANSACTION') === false) {
+            return false;
+        }
 
         foreach ($results as $item) {
             $inserted = $this->add_result(
@@ -385,11 +389,17 @@ class ASTCC_Database_Manager
             );
 
             if (!$inserted) {
-                $success = false;
+                $this->wpdb->query('ROLLBACK');
+                return false;
             }
         }
 
-        return $success;
+        if ($this->wpdb->query('COMMIT') === false) {
+            $this->wpdb->query('ROLLBACK');
+            return false;
+        }
+
+        return true;
     }
 
     /**

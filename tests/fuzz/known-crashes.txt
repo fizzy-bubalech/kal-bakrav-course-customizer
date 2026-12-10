@@ -1,11 +1,7 @@
 # Known crash signatures for tests/fuzz/fuzz.php.
 #
 # One signature per line: "<target> | <ExceptionClass>: <first 80 chars of message>"
-# Add an entry only when the crash maps to an open ticket, and name the ticket in
-# the comment above it. Remove the entry when the ticket is fixed.
+# Add an entry only when the crash maps to an open ticket, and name the ticket
+# in the comment above it. Remove entries as fixes land.
 #
-# ASTCC-BUG-005: time_to_seconds() multiplies raw parts without validating them.
-time_to_seconds | TypeError: Unsupported operand types: string * int
-time_to_seconds | ErrorException: A non-numeric value encountered
-time_to_seconds | TypeError: Unsupported operand types: int + string
-time_to_seconds | TypeError: Unsupported operand types: float + string
+# ASTCC-SEC-002 hardened time parsing; all four previous crash signatures are gone.

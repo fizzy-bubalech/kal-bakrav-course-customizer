@@ -118,6 +118,7 @@ class Course_Customizer
             "ajax_validate_quiz_answers",
         ]);
         add_action("wp_ajax_save_quiz_results", [$this, "save_quiz_results"]);
+        add_action("astcc_delete_submission_lock", [$this, "delete_submission_lock"]);
 
         add_action("wp_ajax_get_db_variables", [$this, "get_db_variables"]);
 
@@ -260,13 +261,12 @@ class Course_Customizer
             wp_die();
         }
 
-        $is_time = $this->quiz_handler->is_time_question_from_question_id(
-            $question_id
-        );
-        $is_valid = $this->utilities->validate_quiz_answers(
-            $user_answer,
-            $is_time
-        );
+        $exercise = $this->quiz_handler->exercise_from_question_id($question_id);
+        if ($exercise === null) {
+            wp_send_json_error(['message' => 'Invalid question ID'], 400);
+        }
+        $validated = $this->utilities->validate_result_for_exercise($user_answer, $exercise);
+        $is_valid = $validated['success'];
 
         wp_send_json_success(["is_valid" => $is_valid]);
         wp_die();
@@ -282,82 +282,127 @@ class Course_Customizer
         check_ajax_referer("my_ajax_nonce", "nonce");
 
         $user_id = get_current_user_id();
-        if (!$user_id) {
-            wp_send_json_error("Must be logged in");
-            return;
+        if (!$user_id || !current_user_can('read')) {
+            wp_send_json_error(['message' => 'Unauthorized'], 403);
         }
-
         if (headers_sent()) {
-            wp_send_json_error("Headers already sent");
-            return;
+            wp_send_json_error(['message' => 'Headers already sent'], 500);
+        }
+        if (!isset($_POST['quizData'], $_POST['quiz_id'], $_POST['submission_id']) ||
+            !is_string($_POST['quizData']) || !is_string($_POST['submission_id'])) {
+            wp_send_json_error(['message' => 'Missing or invalid quiz data'], 400);
         }
 
-        if (!isset($_POST["quizData"])) {
-            wp_send_json_error("No quiz data received");
-            return;
+        $quiz_id = intval($_POST['quiz_id']);
+        $submission_id = sanitize_text_field($_POST['submission_id']);
+        $quiz = get_post($quiz_id);
+        if ($quiz_id < 1 || !$quiz || $quiz->post_type !== 'sfwd-quiz' ||
+            !preg_match('/^[A-Za-z0-9_-]{16,100}$/', $submission_id)) {
+            wp_send_json_error(['message' => 'Invalid quiz or submission ID'], 400);
+        }
+        if (!function_exists('sfwd_lms_has_access') ||
+            !sfwd_lms_has_access($quiz_id, $user_id) ||
+            !function_exists('learndash_is_quiz_accessable') ||
+            !learndash_is_quiz_accessable($user_id, $quiz)) {
+            wp_send_json_error(['message' => 'Quiz access denied'], 403);
         }
 
-        $quiz_data = json_decode(stripslashes($_POST["quizData"]), true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            wp_send_json_error("Invalid JSON data received");
-            return;
-        }
-
-        $results = [];
-
-        foreach ($quiz_data as $questionId => $user_answer) {
-            $exercise = $this->quiz_handler->exercise_from_question_id(
-                $questionId
+        try {
+            $quiz_data = json_decode(
+                stripslashes($_POST['quizData']),
+                true,
+                32,
+                JSON_THROW_ON_ERROR
             );
-            if ($exercise === null) {
-                wp_send_json_error("Invalid question ID: " . $questionId);
-                return;
+        } catch (\JsonException $error) {
+            wp_send_json_error(['message' => 'Invalid JSON data received'], 400);
+        }
+        if (!is_array($quiz_data) || $quiz_data === [] || array_is_list($quiz_data)) {
+            wp_send_json_error(['message' => 'Quiz data must be a non-empty answer map'], 400);
+        }
+
+        $question_map = $this->database_manager->get_questions_ids_from_quiz_id($quiz_id);
+        $allowed_question_ids = array_map('intval', array_values($question_map));
+        $results = [];
+        $current_time = $this->utilities->current_date_time();
+
+        foreach ($quiz_data as $question_id => $answer) {
+            $question_id = intval($question_id);
+            if ($question_id < 1 || !in_array($question_id, $allowed_question_ids, true)) {
+                wp_send_json_error(['message' => "Invalid question ID: {$question_id}"], 400);
             }
 
-            $exercise_id = $exercise["exercise_id"];
-            $current_time = $this->utilities->current_date_time();
-            $is_time = $exercise["exercise_type"] == "TIME" ? true : false;
+            $exercise = $this->quiz_handler->exercise_from_question_id($question_id);
+            if ($exercise === null) {
+                wp_send_json_error(['message' => "Invalid question ID: {$question_id}"], 400);
+            }
 
-            if($is_time) $result_value = $this->utilities->time_to_seconds($user_answer);
-            else if($exercise["exercise_type"] == "COUNT") $result_value = intval($user_answer);
-            else if($exercise["exercise_type"] == "TEXT") $result_value = sanitize_text_field($user_answer);
-            
+            $validated = $this->utilities->validate_result_for_exercise($answer, $exercise);
+            if (!$validated['success']) {
+                wp_send_json_error([
+                    'message' => $validated['message'],
+                    'question_id' => $question_id,
+                ], 400);
+            }
+
             $results[] = [
-                "user_id" => $user_id,
-                "exercise_id" => $exercise_id,
-                "result" => $result_value,
-                "is_metric" => 1,
-                "result_date" => $current_time,
+                'user_id' => $user_id,
+                'exercise_id' => intval($exercise['exercise_id']),
+                'result' => $validated['value'],
+                'is_metric' => 1,
+                'result_date' => $current_time,
             ];
         }
 
-        $insert_result = $this->database_manager->insert_results_into_wp_results_table(
-            $results
-        );
-		
-
-        if ($insert_result === false) {
-            wp_send_json_error("Error saving quiz results");
-        } else {
-            // Get the stored redirect URL for this user
-            $redirect_url = get_option('quiz_completion_redirect_' . $user_id);
-
-            // Clean up the stored URL after retrieving it
-            delete_option('quiz_completion_redirect_' . $user_id);
-
-            if ($redirect_url && wp_validate_redirect($redirect_url, false)) {
-                $safe_redirect_url = wp_validate_redirect($redirect_url, home_url());
-            } else {
-                $safe_redirect_url = null;
+        $lock_name = $this->submission_lock_name($user_id, $quiz_id, $submission_id);
+        $lock_value = ['status' => 'processing', 'time' => time()];
+        if (!add_option($lock_name, $lock_value, '', false)) {
+            $existing_lock = get_option($lock_name);
+            if (is_array($existing_lock) && ($existing_lock['status'] ?? '') === 'complete') {
+                wp_send_json_success([
+                    'message' => 'Submission already saved',
+                    'duplicate' => true,
+                    'redirect_url' => null,
+                ]);
             }
 
-            wp_send_json_success([
-                "message" => "Quiz results saved successfully",
-                "redirect_url" => $safe_redirect_url
-            ]);
+            wp_send_json_error(['message' => 'Submission is still in progress'], 409);
         }
-        wp_die();
+
+        $inserted = $this->database_manager->insert_results_into_wp_results_table($results);
+        if (!$inserted) {
+            delete_option($lock_name);
+            wp_send_json_error(['message' => 'Error saving quiz results'], 500);
+        }
+
+        update_option($lock_name, ['status' => 'complete', 'time' => time()], false);
+        if (!wp_next_scheduled('astcc_delete_submission_lock', [$lock_name])) {
+            wp_schedule_single_event(time() + DAY_IN_SECONDS, 'astcc_delete_submission_lock', [$lock_name]);
+        }
+
+        $redirect_url = get_option('quiz_completion_redirect_' . $user_id);
+        delete_option('quiz_completion_redirect_' . $user_id);
+        $safe_redirect_url = $redirect_url && wp_validate_redirect($redirect_url, false)
+            ? wp_validate_redirect($redirect_url, home_url())
+            : null;
+
+        wp_send_json_success([
+            'message' => 'Quiz results saved successfully',
+            'duplicate' => false,
+            'redirect_url' => $safe_redirect_url,
+        ]);
+    }
+
+    private function submission_lock_name(int $user_id, int $quiz_id, string $submission_id): string
+    {
+        return 'astcc_submission_' . hash('sha256', "{$user_id}|{$quiz_id}|{$submission_id}");
+    }
+
+    public function delete_submission_lock(string $lock_name): void
+    {
+        if (str_starts_with($lock_name, 'astcc_submission_')) {
+            delete_option($lock_name);
+        }
     }
 
     /**

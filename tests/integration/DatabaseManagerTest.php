@@ -69,6 +69,39 @@ final class DatabaseManagerTest extends IntegrationTestCase
         $this->deleteFixtureExercise($id);
     }
 
+    /** @see ASTCC-SEC-002 */
+    public function test_multi_result_insert_rolls_back_when_one_row_fails(): void
+    {
+        $user = get_user_by('login', 'e2e_student');
+        $this->assertNotFalse($user);
+        $id = $this->createFixtureExercise('fixture_tx_' . wp_generate_password(6, false));
+
+        try {
+            $base = [
+                'user_id' => (int) $user->ID,
+                'result' => '5',
+                'result_date' => '2026-12-10 12:00:00',
+                'is_metric' => 1,
+            ];
+            $results = [
+                $base + ['exercise_id' => $id],
+                $base + ['exercise_id' => 999999999],
+            ];
+
+            $this->assertFalse($this->manager->insert_results_into_wp_results_table($results));
+
+            global $wpdb;
+            $count = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$wpdb->prefix}results WHERE user_id = %d AND exercise_id = %d",
+                $user->ID,
+                $id
+            ));
+            $this->assertSame(0, $count, 'First row must roll back when the second insert fails');
+        } finally {
+            $this->deleteFixtureExercise($id);
+        }
+    }
+
     /**
      * ASTCC-BUG-003: the method must report success or failure to its caller.
      */

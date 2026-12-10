@@ -69,11 +69,14 @@ npx playwright test
 - TIME: `MM:SS` from the two UI boxes; stored as total seconds; bounds are the
   exercise `min`/`max` in seconds; bare seconds are rejected as ambiguous.
 - TEXT: tags stripped, length `<= max` (the exercise states the limit).
-- Invalid answers must be rejected server-side, not stored.
-- Repeat attempts always insert new rows. Current result = latest `result_date`,
-  tie broken by higher `result_id`.
-- Saving must be scoped to the quiz being taken (`quiz_id` verification is not
-  implemented yet; `ASTCC-SEC-002`).
+- Invalid, empty, cross-quiz, or out-of-range answers must be rejected server-side before any insert.
+- Every answer is checked against its exercise type and inclusive `min..max` bounds.
+- Saving requires the quiz post ID, course/resource access, LearnDash progression access,
+  and question Pro IDs from that quiz's supported LearnDash mapping.
+- Legitimate new attempts use a new `submission_id` and insert new rows. A retry with the
+  same `submission_id` is idempotent and never inserts another row. Current result =
+  latest `result_date`, tie broken by higher `result_id`.
+- Multi-row inserts are transactional. Failed inserts release the processing lock for retry.
 - Logged out or invalid nonce: rejection, nothing written.
 - Admin inline edit enforces `min <= max`. Exercise delete asks for confirmation.
 - Report shows "user deleted" for orphaned results instead of crashing.

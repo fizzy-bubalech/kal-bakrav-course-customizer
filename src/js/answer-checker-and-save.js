@@ -4,6 +4,8 @@ window.CourseCustomizer = {
   currentAnswer: null,
   questionsAreRight: {},
   questionsExerciseProperties: {},
+  submissionId: null,
+  submissionInProgress: false,
   initialized: false,
 };
 
@@ -549,8 +551,19 @@ function toggleProceedButtonVisibility(button, isValid) {
   }
 }
 
+function getSubmissionId() {
+  if (!CourseCustomizer.submissionId) {
+    CourseCustomizer.submissionId = globalThis.crypto?.randomUUID?.() ??
+      `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+  }
+  return CourseCustomizer.submissionId;
+}
+
 // Submit all answers
 async function submitAllAnswers() {
+  if (CourseCustomizer.submissionInProgress) return false;
+  CourseCustomizer.submissionInProgress = true;
+
   try {
     const response = await fetch(myAjax.ajaxurl, {
       method: "POST",
@@ -560,6 +573,8 @@ async function submitAllAnswers() {
       body: new URLSearchParams({
         action: "save_quiz_results",
         quizData: JSON.stringify(CourseCustomizer.validAnswers),
+        quiz_id: getQuizId(),
+        submission_id: getSubmissionId(),
         nonce: myAjax.nonce,
       }),
     });
@@ -579,11 +594,14 @@ async function submitAllAnswers() {
       }, 3000);
     }
 
+    CourseCustomizer.submissionId = null;
     return true;
   } catch (error) {
     console.error("Error submitting answers:", error);
     showPopupErrorAndReload();
     throw error;
+  } finally {
+    CourseCustomizer.submissionInProgress = false;
   }
 }
 
@@ -603,7 +621,7 @@ function handleButtonClick(e) {
     const isBackButton = buttonText === "back" || e.target.name === "back";
 
     if (isFinishButton) {
-      submitAllAnswers();
+      submitAllAnswers().catch(() => {});
     } else {
       CourseCustomizer.currentAnswer = null;
     }

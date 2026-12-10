@@ -8,10 +8,15 @@ use PHPUnit\Framework\TestCase;
 
 abstract class IntegrationTestCase extends TestCase
 {
+    private string $lastWpDieMessage = '';
+
     protected function tearDown(): void
     {
         remove_all_filters('wp_die_ajax_handler');
         remove_all_filters('wp_die_handler');
+        $_POST = [];
+        $_REQUEST = [];
+        $this->lastWpDieMessage = '';
         parent::tearDown();
     }
 
@@ -48,11 +53,22 @@ abstract class IntegrationTestCase extends TestCase
             define('DOING_AJAX', true);
         }
 
-        $handler = static fn () => static function (): void {
-            throw new \RuntimeException('wp_die');
+        $handler = function (): callable {
+            return function ($message = ''): void {
+                $this->lastWpDieMessage = is_string($message) ? $message : '';
+                throw new \RuntimeException('wp_die');
+            };
         };
 
         add_filter('wp_die_ajax_handler', $handler);
         add_filter('wp_die_handler', $handler);
+    }
+
+    protected function lastWpDieJson(): array
+    {
+        $decoded = json_decode($this->lastWpDieMessage, true, 32, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($decoded);
+
+        return $decoded;
     }
 }

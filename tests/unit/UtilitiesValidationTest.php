@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace ASTCC\Tests\Unit;
 
 use ASTCC\Tests\TestCase;
+use Brain\Monkey\Functions;
 use CourseCustomizer\ASTCC_Utilities;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Contract source: maintainer answers 2026-12-09.
@@ -23,6 +23,9 @@ final class UtilitiesValidationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Functions\when('sanitize_text_field')->alias(
+            static fn(string $value): string => trim(strip_tags($value))
+        );
         $this->utilities = new ASTCC_Utilities();
     }
 
@@ -32,14 +35,14 @@ final class UtilitiesValidationTest extends TestCase
         return [
             'one' => ['1', true],
             'upper bound' => ['9999', true],
-            'zero' => ['0', false],
+            'zero' => ['0', true],
             'above upper bound' => ['10000', false],
             'negative' => ['-1', false],
             'decimal' => ['1.5', false],
             'letters' => ['abc', false],
             'empty' => ['', false],
-            'quoted number' => ['"42"', true],
-            'padded number' => [' 42 ', false],
+            'quoted number' => ['"42"', false],
+            'padded number' => [' 42 ', true],
         ];
     }
 
@@ -58,7 +61,7 @@ final class UtilitiesValidationTest extends TestCase
             'hours minutes seconds' => ['1:02:03', true],
             'max within 24h' => ['23:59:59', true],
             'fifty nine minutes' => ['59:59', true],
-            'over 24h' => ['24:00:00', false],
+            'over 24h' => ['24:00:00', true],
             'bare seconds' => ['90', false],
             'garbage' => ['ab:cd', false],
             'empty' => ['', false],
@@ -96,7 +99,6 @@ final class UtilitiesValidationTest extends TestCase
      *
      * @see ASTCC-SEC-002
      */
-    #[Group('known-bug')]
     public function test_zero_is_valid_count_when_range_allows_it(): void
     {
         $this->assertTrue((bool) $this->utilities->validate_quiz_answers('0', false));
@@ -107,7 +109,6 @@ final class UtilitiesValidationTest extends TestCase
      *
      * @see ASTCC-BUG-005
      */
-    #[Group('known-bug')]
     public function test_time_beyond_24_hours_is_valid_when_exercise_allows_it(): void
     {
         $this->assertTrue((bool) $this->utilities->validate_quiz_answers('25:00:00', true));
@@ -118,7 +119,6 @@ final class UtilitiesValidationTest extends TestCase
      *
      * @see ASTCC-BUG-005
      */
-    #[Group('known-bug')]
     public function test_bare_seconds_are_rejected(): void
     {
         $this->assertFalse((bool) $this->utilities->validate_quiz_answers('5', true));
@@ -129,7 +129,6 @@ final class UtilitiesValidationTest extends TestCase
      *
      * @see ASTCC-BUG-005
      */
-    #[Group('known-bug')]
     public function test_time_to_seconds_rejects_non_numeric_parts(): void
     {
         $this->assertFalse($this->utilities->time_to_seconds('ab:cd'));
@@ -142,9 +141,70 @@ final class UtilitiesValidationTest extends TestCase
      *
      * @see ASTCC-SEC-002
      */
-    #[Group('known-bug')]
     public function test_text_answer_has_tags_stripped_and_length_enforced(): void
     {
-        $this->markTestIncomplete('Server-side TEXT validation does not exist yet (ASTCC-SEC-002).');
+        $validated = $this->utilities->validate_result_for_exercise('<b>חבר</b>', [
+            'exercise_type' => 'TEXT',
+            'min' => 1,
+            'max' => 10,
+        ]);
+
+        $this->assertSame(['success' => true, 'value' => 'חבר'], $validated);
+    }
+
+    /** @see ASTCC-SEC-002 */
+    public function test_text_answer_outside_length_bounds_is_rejected(): void
+    {
+        $validated = $this->utilities->validate_result_for_exercise('too long', [
+            'exercise_type' => 'TEXT',
+            'min' => 1,
+            'max' => 4,
+        ]);
+
+        $this->assertFalse($validated['success']);
+    }
+
+    /** @see ASTCC-SEC-002 */
+    public function test_count_uses_exercise_bounds(): void
+    {
+        $exercise = ['exercise_type' => 'COUNT', 'min' => 0, 'max' => 5];
+
+        $this->assertSame(
+            ['success' => true, 'value' => 0],
+            $this->utilities->validate_result_for_exercise('0', $exercise)
+        );
+        $this->assertFalse($this->utilities->validate_result_for_exercise('6', $exercise)['success']);
+    }
+
+    /** @see ASTCC-SEC-002 */
+    public function test_time_uses_exercise_bounds_beyond_twenty_four_hours(): void
+    {
+        $exercise = ['exercise_type' => 'TIME', 'min' => 1, 'max' => 90000];
+
+        $this->assertSame(
+            ['success' => true, 'value' => 90000],
+            $this->utilities->validate_result_for_exercise('25:00:00', $exercise)
+        );
+        $this->assertFalse($this->utilities->validate_result_for_exercise('25:00:01', $exercise)['success']);
+    }
+
+    /** @see ASTCC-SEC-002 */
+    public function test_unknown_type_is_rejected(): void
+    {
+        $this->assertFalse($this->utilities->validate_result_for_exercise('20', [
+            'exercise_type' => 'UNKNOWN',
+            'min' => 1,
+            'max' => 20,
+        ])['success']);
+    }
+
+    /** @see ASTCC-SEC-002 */
+    public function test_array_answer_is_rejected(): void
+    {
+        $this->assertFalse($this->utilities->validate_result_for_exercise(['20'], [
+            'exercise_type' => 'COUNT',
+            'min' => 1,
+            'max' => 20,
+        ])['success']);
     }
 }
