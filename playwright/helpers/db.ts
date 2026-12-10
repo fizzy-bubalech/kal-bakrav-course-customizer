@@ -114,9 +114,21 @@ export function countResults(userLogin: string, exerciseId: number | string): nu
   return Number(value);
 }
 
+function assertNoRowsLeft(label: string, query: string): void {
+  const remaining = Number(sql(query));
+  if (remaining !== 0) {
+    throw new Error(`[e2e] Failed to clear ${label}: ${remaining} row(s) remain`);
+  }
+}
+
 /**
  * LearnDash caps attempts per quiz. Clearing the E2E user's statistics lets each
  * run start from a clean quiz, without touching real learners.
+ *
+ * completeQuiz() waits for the native completion AJAX before the next test starts,
+ * so this reset should never race a LearnDash `_sfwd-quizzes` write. The checks
+ * below make a residual native write or stale object-cache state fail loudly
+ * instead of turning into a fake retry-cap failure in the next test.
  */
 export function resetQuizAttempts(userLogin: string): void {
   assertSafeDestructiveUser(userLogin);
@@ -126,12 +138,34 @@ export function resetQuizAttempts(userLogin: string): void {
   }
 
   const refs = sql(`SELECT statistic_ref_id FROM ini_learndash_pro_quiz_statistic_ref WHERE user_id = ${userId}`);
-  if (refs !== '') {
-    const list = refs.split('\n').map((value) => Number(value)).join(',');
+  const refIds = refs === ''
+    ? []
+    : refs
+      .split('\n')
+      .map((value) => Number(value.trim()))
+      .filter((value) => Number.isInteger(value) && value > 0);
+
+  if (refIds.length > 0) {
+    const list = refIds.join(',');
     sql(`DELETE FROM ini_learndash_pro_quiz_statistic WHERE statistic_ref_id IN (${list})`);
+    assertNoRowsLeft(
+      'quiz statistic rows',
+      `SELECT COUNT(*) FROM ini_learndash_pro_quiz_statistic WHERE statistic_ref_id IN (${list})`,
+    );
   }
+
   sql(`DELETE FROM ini_learndash_pro_quiz_statistic_ref WHERE user_id = ${userId}`);
+  assertNoRowsLeft(
+    'quiz statistic references',
+    `SELECT COUNT(*) FROM ini_learndash_pro_quiz_statistic_ref WHERE user_id = ${userId}`,
+  );
+
   sql(`DELETE FROM ini_learndash_user_activity WHERE user_id = ${userId} AND activity_type IN ('quiz','lesson')`);
+  assertNoRowsLeft(
+    'quiz/lesson activity',
+    `SELECT COUNT(*) FROM ini_learndash_user_activity WHERE user_id = ${userId} AND activity_type IN ('quiz','lesson')`,
+  );
+
   sql(`DELETE FROM ini_usermeta WHERE user_id = ${userId} AND meta_key IN ('_sfwd-quizzes','_sfwd-course_progress')`);
   assertNoRowsLeft(
     'quiz progress metadata',

@@ -1,10 +1,34 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page, type Request, type Response } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
 export { expect };
 
 const authDir = path.join('playwright', '.auth');
+
+function requestAction(request: Request): string | null {
+  if (request.method() !== 'POST' || !request.url().includes('admin-ajax.php')) {
+    return null;
+  }
+
+  const body = request.postData();
+  if (!body) {
+    return null;
+  }
+
+  try {
+    return new URLSearchParams(body).get('action');
+  } catch {
+    return null;
+  }
+}
+
+function waitForAjaxAction(page: Page, action: string): Promise<Response> {
+  return page.waitForResponse(
+    (response) => requestAction(response.request()) === action,
+    { timeout: 60_000 },
+  );
+}
 
 /**
  * Skips the whole spec when the role has no stored session, which happens on a
@@ -32,6 +56,11 @@ export const test = base.extend<{ consoleErrors: string[] }>({
  * - it starts disabled, becomes enabled when every answer validates
  * - the plugin adds `#confirmCheckbox`; pointer events stay disabled until it is
  *   checked, so a real click is required rather than a synthetic dispatch
+ *
+ * The custom `save_quiz_results` request and LearnDash's native check/completion
+ * requests are started by the same click. Wait for all of them before returning:
+ * otherwise the next test can reset quiz state while LearnDash is still committing
+ * `_sfwd-quizzes`, which makes a fresh run look like the retry cap was reached.
  */
 export async function completeQuiz(
   page: Page,
@@ -75,7 +104,26 @@ export async function completeQuiz(
   }
 
   await expect(finish).toHaveCSS('pointer-events', 'auto', { timeout: 10_000 });
+
+  const nativeCheck = waitForAjaxAction(page, 'ld_adv_quiz_pro_ajax');
+  const nativeCompletion = waitForAjaxAction(page, 'wp_pro_quiz_completed_quiz');
+  const customSave = waitForAjaxAction(page, 'save_quiz_results');
+
   await finish.click({ timeout: 20_000 });
+
+  const [customResponse, nativeCheckResponse, nativeCompletionResponse] = await Promise.all([
+    customSave,
+    nativeCheck,
+    nativeCompletion,
+  ]);
+
+  expect(nativeCheckResponse.ok(), 'native quiz check request failed').toBe(true);
+  expect(nativeCompletionResponse.ok(), 'native quiz completion request failed').toBe(true);
+  const customPayload = await customResponse.json();
+  expect(
+    customPayload,
+    `save_quiz_results did not succeed: ${JSON.stringify(customPayload)}`,
+  ).toMatchObject({ success: true });
 }
 
 export async function openQuiz(page: Page): Promise<void> {
