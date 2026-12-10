@@ -1,6 +1,8 @@
 <div class="wrap">
     <h1>Manage Results</h1>
 
+    <?php settings_errors('astcc_results'); ?>
+
     <h2>Add New Result</h2>
     <form method="post" action="">
 
@@ -37,7 +39,12 @@
             </tr>
             <tr>
                 <th scope="row"><label for="result">Result</label></th>
-                <td><input name="result" id="result" type="number" required></td>
+                <td>
+                    <input name="result" id="result" type="text" required aria-describedby="result-description">
+                    <p class="description" id="result-description">
+                        Enter a count for count exercises, a length as MM:SS or HH:MM:SS for time exercises, or text for text exercises.
+                    </p>
+                </td>
             </tr>
             <tr>
                 <th scope="row"><label for="result_date">Date</label></th>

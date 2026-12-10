@@ -278,18 +278,93 @@ class ASTCC_Admin
                 wp_die('Unauthorized');
                 return;
             }
-            $user_id = intval($_POST["user_id"]);
-            $exercise_id = intval($_POST["exercise_id"]);
-            $result = intval($_POST["result"]);
-            $result_date = sanitize_text_field($_POST["result_date"]);
+            $user_id = isset($_POST["user_id"]) ? intval($_POST["user_id"]) : 0;
+            $exercise_id = isset($_POST["exercise_id"])
+                ? intval($_POST["exercise_id"])
+                : 0;
+            $raw_result = isset($_POST["result"])
+                ? wp_unslash($_POST["result"])
+                : null;
+            $raw_date = isset($_POST["result_date"])
+                ? wp_unslash($_POST["result_date"])
+                : "";
             $is_metric = isset($_POST["is_metric"]) ? 1 : 0;
-            $this->database_manager->add_result(
-                $user_id,
-                $exercise_id,
-                $result,
-                $result_date,
-                $is_metric
-            );
+
+            $user = $user_id > 0 ? get_userdata($user_id) : false;
+            $exercise = $exercise_id > 0
+                ? $this->database_manager->get_exercise_by_id($exercise_id)
+                : null;
+            $exercise_type = is_array($exercise)
+                ? strtoupper((string) ($exercise["exercise_type"] ?? ""))
+                : "";
+            $result_date = $this->parse_result_date($raw_date);
+
+            if (!$user) {
+                add_settings_error(
+                    "astcc_results",
+                    "astcc_results_user",
+                    __("The selected user does not exist.", "course-customizer"),
+                    "error"
+                );
+            } elseif (!is_array($exercise) ||
+                !in_array($exercise_type, ["COUNT", "TIME", "TEXT"], true)) {
+                add_settings_error(
+                    "astcc_results",
+                    "astcc_results_exercise",
+                    __("The selected exercise does not exist or has an unsupported type.", "course-customizer"),
+                    "error"
+                );
+            } else {
+                $utilities = new ASTCC_Utilities();
+                $validated = $utilities->validate_result_for_exercise(
+                    $raw_result,
+                    $exercise
+                );
+
+                if (empty($validated["success"])) {
+                    add_settings_error(
+                        "astcc_results",
+                        "astcc_results_value",
+                        sprintf(
+                            /* translators: %s: validation error message. */
+                            __("Result not added: %s", "course-customizer"),
+                            (string) ($validated["message"] ?? __("Invalid result.", "course-customizer"))
+                        ),
+                        "error"
+                    );
+                } elseif ($result_date === null) {
+                    add_settings_error(
+                        "astcc_results",
+                        "astcc_results_date",
+                        __("Result not added: enter a valid date and time.", "course-customizer"),
+                        "error"
+                    );
+                } else {
+                    $added = $this->database_manager->add_result(
+                        $user_id,
+                        $exercise_id,
+                        $validated["value"],
+                        $result_date,
+                        (bool) $is_metric
+                    );
+
+                    if ($added) {
+                        add_settings_error(
+                            "astcc_results",
+                            "astcc_results_added",
+                            __("Result added.", "course-customizer"),
+                            "updated"
+                        );
+                    } else {
+                        add_settings_error(
+                            "astcc_results",
+                            "astcc_results_failed",
+                            __("Result could not be added because the database write failed.", "course-customizer"),
+                            "error"
+                        );
+                    }
+                }
+            }
         } elseif (isset($_POST["delete_result"])) {
 
             if (!isset($_POST['astcc_results_nonce']) ||
@@ -332,8 +407,44 @@ class ASTCC_Admin
             ]
         );
 
-        include_once plugin_dir_path(dirname(__FILE__)) .
+        include plugin_dir_path(dirname(__FILE__)) .
             "admin/partials/course-customizer-results-display.php";
+    }
+
+    /**
+     * Convert an admin datetime-local value into a MySQL DATETIME.
+     *
+     * The browser sends the strict Y-m-d\TH:i shape. Invalid calendar dates are
+     * rejected instead of being normalized into a different day.
+     *
+     * @param mixed $value Raw submitted date value.
+     * @return string|null MySQL DATETIME, or null when invalid.
+     */
+    private function parse_result_date($value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $date = \DateTime::createFromFormat(
+            "Y-m-d\TH:i",
+            $value,
+            wp_timezone()
+        );
+        $errors = \DateTime::getLastErrors();
+
+        if ($date === false) {
+            return null;
+        }
+        if (is_array($errors) &&
+            ($errors["warning_count"] > 0 || $errors["error_count"] > 0)) {
+            return null;
+        }
+        if ($date->format("Y-m-d\TH:i") !== $value) {
+            return null;
+        }
+
+        return $date->format("Y-m-d H:i:s");
     }
 
     /**
