@@ -15,7 +15,10 @@ class ASTCC_Quiz_Handler
     private ASTCC_Utilities $utilities;
     private ASTCC_Expression_Evaluator $expression_evaluator;
     private ASTCC_Database_Manager $database_manager;
-    private array $exercise_cache = [];
+    /** @var array<int, list<array>> Exercises cached by ProQuiz question ID. */
+    private array $exercise_cache_from_question_id = [];
+    /** @var array<int, array|null> Exercise cached by WordPress question post ID. */
+    private array $exercise_cache_from_post_id = [];
     private array $post_cache = [];
     private array $question_cache = [];
 
@@ -39,7 +42,7 @@ class ASTCC_Quiz_Handler
     }
 
     /**
-     * Check if a question is a time question
+     * Check if a question is a time question by WordPress question post ID.
      *
      * @param int $question_post_id
      * @return bool
@@ -47,12 +50,12 @@ class ASTCC_Quiz_Handler
     public function is_time_question($question_post_id)
     {
         $exercise = $this->exercise_from_question_post($question_post_id);
-        $is_time = ($exercise["exercise_type"] === "TIME");
-        return $is_time;
+        return $exercise !== null &&
+            ($exercise["exercise_type"] ?? null) === "TIME";
     }
 
     /**
-     * Check if a question is a time question using question ID
+     * Check if a question is a time question by ProQuiz question ID.
      *
      * @param int $question_id
      * @return bool
@@ -60,85 +63,189 @@ class ASTCC_Quiz_Handler
     public function is_time_question_from_question_id($question_id)
     {
         $exercise = $this->exercise_from_question_id($question_id);
-        $is_time = ($exercise["exercise_type"] === "TIME");
-        return $is_time;
+        return $exercise !== null &&
+            ($exercise["exercise_type"] ?? null) === "TIME";
     }
 
-    
+    /**
+     * Get every exercise mapped by a ProQuiz question ID.
+     *
+     * All expressions in the question text are scanned, in source order, across
+     * both supported forms: `[eval formula="..."]` and `%% ... %%`. Variables are
+     * de-duplicated and unknown exercises are skipped, so an unmapped question
+     * returns an empty array.
+     *
+     * @param int $question_id ProQuiz question ID (`learndash_pro_quiz_question.id`).
+     * @return list<array> Exercises in expression order.
+     */
+    public function exercises_from_question_id($question_id): array
+    {
+        $question_id = (int) $question_id;
+        if ($question_id < 1) {
+            return [];
+        }
+        if (
+            array_key_exists(
+                $question_id,
+                $this->exercise_cache_from_question_id
+            )
+        ) {
+            return $this->exercise_cache_from_question_id[$question_id];
+        }
+
+        $question = $this->get_question($question_id);
+        $question_text =
+            $question !== null && isset($question["question"]) &&
+            is_string($question["question"])
+                ? $question["question"]
+                : "";
+
+        $exercises = $this->exercises_from_text($question_text);
+        $this->exercise_cache_from_question_id[$question_id] = $exercises;
+
+        return $exercises;
+    }
 
     /**
-     * Get exercise from question ID
+     * Get the first exercise mapped by a ProQuiz question ID.
      *
-     * @param int $question_id
+     * Save validation uses one exercise per answer, so this returns the first
+     * mapped exercise. Multi-variable questions are exposed through
+     * exercises_from_question_id(); the rest are not used for validation.
+     *
+     * @param int $question_id ProQuiz question ID (`learndash_pro_quiz_question.id`).
      * @return array|null
      */
     public function exercise_from_question_id($question_id)
     {
-        if (!isset($this->exercise_cache[$question_id])) {
-            $question = $this->get_question($question_id);
-            if ($question === null) {
-                return null;
-            }
-            $question_text = $question["question"];
-            $match = preg_match_all(
-                pattern: '/(\[eval formula=(["\'`])(.*?)\2\])/',
-                subject: $question_text,
-                matches: $matches
-            );
-
-            if (!$match && empty($matches[3])) {
-                $match = preg_match_all(
-                    "/(%%\s*(.*?)\s*%%)/",
-                    $question_text,
-                    $matches
-                );
-            }
-
-            if ($match) {
-                if (!empty($matches[3])) {
-                    $expression = trim($matches[3][0]);
-                } else {
-                    $expression = trim($matches[2][0]);
-                }
-                $decoded_expression = html_entity_decode(
-                    $expression,
-                    ENT_QUOTES,
-                    "UTF-8"
-                );
-                $variables = $this->expression_evaluator->extract_variables(
-                    $decoded_expression
-                );
-                if (count($variables) !== 0) {
-                    foreach ($variables as $variable) {
-                        $variable = preg_replace('/_dbtype$/', "", $variable);
-                        $this->exercise_cache[$question_id] = $this->database_manager->get_exercise_by_name(
-                            $variable
-                        );
-                    }
-                }
-            }
-        }
-        return $this->exercise_cache[$question_id] ?? null;
+        $exercises = $this->exercises_from_question_id($question_id);
+        return $exercises[0] ?? null;
     }
 
     /**
-     * Get exercise from question post
+     * Get the first exercise mapped by a WordPress question post ID.
      *
      * @param int $question_post_id
      * @return array|null
      */
     public function exercise_from_question_post($question_post_id)
     {
-        if (!isset($this->exercise_cache[$question_post_id])) {
-            $question_post = $this->get_post($question_post_id);
-            $question_post_content = $question_post["post_content"];
-            $variable = $this->expression_evaluator->extract_variables(
-                $question_post_content
-            );
-            $variable = preg_replace('/_dbtype$/', "", $variable[0]);
-            $this->exercise_cache[$question_post_id] = $this->database_manager->get_exercise_by_name($variable);
+        $question_post_id = (int) $question_post_id;
+        if ($question_post_id < 1) {
+            return null;
         }
-        return $this->exercise_cache[$question_post_id];
+        if (array_key_exists($question_post_id, $this->exercise_cache_from_post_id)) {
+            return $this->exercise_cache_from_post_id[$question_post_id];
+        }
+
+        $question_post = $this->get_post($question_post_id);
+        $question_post_content =
+            $question_post !== null && isset($question_post["post_content"]) &&
+            is_string($question_post["post_content"])
+                ? $question_post["post_content"]
+                : "";
+
+        $exercises = $this->exercises_from_text($question_post_content);
+        $exercise = $exercises[0] ?? null;
+        $this->exercise_cache_from_post_id[$question_post_id] = $exercise;
+
+        return $exercise;
+    }
+
+    /**
+     * Map all variables in a text block to exercises.
+     *
+     * @param string $text Question text.
+     * @return list<array>
+     */
+    private function exercises_from_text(string $text): array
+    {
+        $exercises = [];
+        $seen_variables = [];
+
+        foreach ($this->extract_expressions($text) as $expression) {
+            $decoded_expression = html_entity_decode(
+                trim($expression),
+                ENT_QUOTES,
+                "UTF-8"
+            );
+            $variables = $this->expression_evaluator->extract_variables(
+                $decoded_expression
+            );
+
+            foreach ($variables as $variable) {
+                $variable = preg_replace('/_dbtype$/', "", (string) $variable);
+                if ($variable === "" || isset($seen_variables[$variable])) {
+                    continue;
+                }
+                $seen_variables[$variable] = true;
+
+                $exercise = $this->database_manager->get_exercise_by_name(
+                    $variable
+                );
+                if (is_array($exercise)) {
+                    $exercises[] = $exercise;
+                }
+            }
+        }
+
+        return $exercises;
+    }
+
+    /**
+     * Extract expressions from both supported shortcode and percent forms.
+     *
+     * Results keep source order because a question can contain more than one
+     * expression of either form.
+     *
+     * @param string $text Question text.
+     * @return list<string>
+     */
+    private function extract_expressions(string $text): array
+    {
+        if ($text === "") {
+            return [];
+        }
+
+        $matches = [];
+        if (
+            preg_match_all(
+                '/(\[eval formula=(["\'`])(.*?)\2\])/s',
+                $text,
+                $shortcodes,
+                PREG_SET_ORDER | PREG_OFFSET_CAPTURE
+            )
+        ) {
+            foreach ($shortcodes as $shortcode) {
+                $matches[] = [
+                    "offset" => $shortcode[0][1],
+                    "expression" => $shortcode[3][0],
+                ];
+            }
+        }
+        if (
+            preg_match_all(
+                '/(%%\s*(.*?)\s*%%)/s',
+                $text,
+                $percent_forms,
+                PREG_SET_ORDER | PREG_OFFSET_CAPTURE
+            )
+        ) {
+            foreach ($percent_forms as $percent_form) {
+                $matches[] = [
+                    "offset" => $percent_form[0][1],
+                    "expression" => $percent_form[2][0],
+                ];
+            }
+        }
+
+        usort(
+            $matches,
+            static fn(array $left, array $right): int =>
+                $left["offset"] <=> $right["offset"]
+        );
+
+        return array_column($matches, "expression");
     }
 
     /**
@@ -149,7 +256,8 @@ class ASTCC_Quiz_Handler
      */
     private function get_post($post_id)
     {
-        if (!isset($this->post_cache[$post_id])) {
+        $post_id = (int) $post_id;
+        if (!array_key_exists($post_id, $this->post_cache)) {
             $this->post_cache[$post_id] = $this->database_manager->get_post(
                 $post_id
             );
@@ -158,15 +266,17 @@ class ASTCC_Quiz_Handler
     }
 
     /**
-     * Get question by ID
+     * Get ProQuiz question by ID.
      *
-     * @param int $question_id
+     * @param int $question_id ProQuiz question ID.
      * @return array|null
      */
     private function get_question($question_id)
     {
-        if (!isset($this->question_cache[$question_id])) {
-            $this->question_cache[$question_id] = $this->database_manager->get_question_from_id($question_id);
+        $question_id = (int) $question_id;
+        if (!array_key_exists($question_id, $this->question_cache)) {
+            $this->question_cache[$question_id] =
+                $this->database_manager->get_question_from_id($question_id);
         }
         return $this->question_cache[$question_id];
     }

@@ -913,8 +913,12 @@ class ASTCC_Database_Manager
     /**
      * Get question IDs from quiz ID.
      *
-     * @param int $quiz_id The quiz ID.
-     * @return array An array of question IDs.
+     * LearnDash returns a map of WordPress question post ID to ProQuiz question
+     * ID. The ProQuiz IDs are the public AJAX/question domain and must be used
+     * for `learndash_pro_quiz_question.id` lookups.
+     *
+     * @param int $quiz_id The quiz post ID.
+     * @return array<int, int> Question post ID => ProQuiz question ID.
      */
     public function get_questions_ids_from_quiz_id(int $quiz_id): array
     {

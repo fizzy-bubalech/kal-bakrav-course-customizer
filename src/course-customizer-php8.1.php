@@ -322,7 +322,7 @@ class Course_Customizer
             wp_send_json_error(['message' => 'Quiz data must be a non-empty answer map'], 400);
         }
 
-        $question_map = $this->database_manager->get_questions_ids_from_quiz_id($quiz_id);
+        $question_map = (array) $this->database_manager->get_questions_ids_from_quiz_id($quiz_id);
         $allowed_question_ids = array_map('intval', array_values($question_map));
         $results = [];
         $current_time = $this->utilities->current_date_time();
@@ -455,17 +455,21 @@ class Course_Customizer
         $questions_ids = $this->database_manager->get_questions_ids_from_quiz_id(
             $quiz_id
         );
+        $response = [];
 
-        foreach ($questions_ids as $question_id) {
-            $is_time = $this->quiz_handler->is_time_question_from_question_id(
-                $question_id
-            );
-            $questions_ids[$question_id] = [
-                "is_time" => $is_time,
+        foreach ((array) $questions_ids as $question_id) {
+            $question_id = intval($question_id);
+            if ($question_id < 1) {
+                continue;
+            }
+            $response[$question_id] = [
+                "is_time" => $this->quiz_handler->is_time_question_from_question_id(
+                    $question_id
+                ),
             ];
         }
 
-        wp_send_json_success($questions_ids);
+        wp_send_json_success($response);
     }
 
     /**
@@ -492,15 +496,20 @@ class Course_Customizer
         );
         $response = [];
 
-        foreach ($questions_ids as $question_id) {
+        foreach ((array) $questions_ids as $question_id) {
+            $question_id = intval($question_id);
+            if ($question_id < 1) {
+                continue;
+            }
             $question_exercise = $this->quiz_handler->exercise_from_question_id(
                 $question_id
             );
             $response[$question_id] = [
-                "is_time" => $question_exercise["is_time"] ?? "0",
-                "min" => $question_exercise["min"],
-                "max" => $question_exercise["max"],
-                "exercise_type" => $question_exercise["exercise_type"],
+                "is_time" => $question_exercise["is_time"] ?? 0,
+                "min" => $question_exercise["min"] ?? null,
+                "max" => $question_exercise["max"] ?? null,
+                "exercise_type" =>
+                    $question_exercise["exercise_type"] ?? null,
             ];
         }
 
