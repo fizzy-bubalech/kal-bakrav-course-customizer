@@ -17,6 +17,8 @@ Assertions encode intent, not current behaviour. Tests for known bugs are groupe
 | PHPStan | `./tests/vendor/bin/phpstan analyse --memory-limit=1G` | tests vendor |
 | PHPCS | `./tests/vendor/bin/phpcs --standard=phpcs.xml.dist -n` | tests vendor |
 | Source policy | `./tests/vendor/bin/phpunit --group known-bug` | tests vendor |
+| Integration | `ddev exec bash tests/integration/run.sh` | staging site running |
+| Accessibility | `npx playwright test --project=student-desktop a11y` | staging + auth |
 
 Install once:
 
@@ -58,6 +60,30 @@ npx playwright test
 - Report shows "user deleted" for orphaned results instead of crashing.
 - Uninstall offers keep-data vs remove-data.
 - Expression errors surface to the client. Rounding is to whole numbers.
+
+## Integration suite
+
+Runs inside the ddev web container against the real WordPress, MariaDB, and LearnDash,
+not the WP test library. This gives production parity (PHP 8.3, object cache, real
+tables) at the cost of touching the staging database.
+
+```bash
+cd ~/Projects/kalbakrav.co.il
+ddev exec bash /home/ast/Projects/kal-bakrav-course-customizer/tests/integration/run.sh
+ddev exec bash .../run.sh --group known-bug
+```
+
+Covers: environment sanity, table existence, `add_exercise` column persistence,
+`update_exercise_min`, `add_column` idempotency, schema-query guard (PERF-001),
+malformed `quizData`, foreign question ids, and latest-result selection including the
+date tiebreak. It creates and deletes its own fixture exercises and result rows.
+
+Fixtures and snapshots:
+
+```bash
+ddev snapshot --name e2e-baseline     # after seed.php
+E2E_RESET_SNAPSHOT=1 npx playwright test   # restore before a run
+```
 
 ## Static analysis
 

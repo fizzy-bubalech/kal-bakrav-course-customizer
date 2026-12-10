@@ -101,3 +101,14 @@ export function purgeResults(userLogin: string): void {
   }
   sql(`DELETE FROM ini_results WHERE user_id = ${userId}`);
 }
+
+/** Counts plugin-related lines in the staging debug.log. */
+export function pluginLogLineCount(): number {
+  const output = execFileSync(
+    'newgrp',
+    ['docker', '-c', `ddev exec bash -lc "grep -c course-customizer wp-content/debug.log || true"`],
+    { cwd: projectDir, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] },
+  ).trim();
+
+  return Number(output.split('\n').pop() || 0);
+}

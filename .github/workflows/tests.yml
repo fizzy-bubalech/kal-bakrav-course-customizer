@@ -32,6 +32,7 @@ jobs:
         with:
           php-version: '8.3'
           tools: composer
+          coverage: xdebug
       - name: Install test dependencies
         run: composer install --working-dir=tests --no-interaction --prefer-dist
       - name: PHPStan (baseline-aware)
@@ -40,6 +41,8 @@ jobs:
         run: ./tests/vendor/bin/phpcs --standard=phpcs.xml.dist -n -q
       - name: PHPUnit
         run: ./tests/vendor/bin/phpunit --no-coverage
+      - name: Coverage (unit + static)
+        run: ./tests/vendor/bin/phpunit --coverage-text --colors=never | tail -40
       - name: Known-bug run (informational, must not break the build)
         run: ./tests/vendor/bin/phpunit --no-coverage --group known-bug || true
       - name: Fuzz, fixed seed

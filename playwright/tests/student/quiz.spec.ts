@@ -1,5 +1,5 @@
 import { completeQuiz, expect, openQuiz, requireAuth, test } from '../../helpers/quiz';
-import { countResults, latestResult, purgeResults, resetQuizAttempts } from '../../helpers/db';
+import { countResults, latestResult, pluginLogLineCount, purgeResults, resetQuizAttempts } from '../../helpers/db';
 
 /**
  * Intended behaviour (maintainer, 2026-12-09):
@@ -117,5 +117,23 @@ test.describe('student quiz flow', () => {
     if (previous) {
       expect(latest?.result_id).toBeGreaterThan(previous.result_id);
     }
+  });
+
+  /**
+   * ASTCC-SEC-001: a quiz submission must not write plugin lines to debug.log.
+   */
+  test('submission writes nothing to debug.log', async ({ page }) => {
+    test.fail(true, 'ASTCC-SEC-001: plugin still logs on the quiz path');
+
+    const before = pluginLogLineCount();
+
+    await openQuiz(page);
+    await completeQuiz(page, {
+      count: process.env.E2E_COUNT_ANSWER ?? '20',
+      time: process.env.E2E_TIME_ANSWER ?? '7:30',
+    });
+    await page.waitForTimeout(3000);
+
+    expect(pluginLogLineCount()).toBe(before);
   });
 });

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="tests/vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/integration/bootstrap.php"
+         colors="true"
+         cacheDirectory=".phpunit.integration.cache"
+         failOnWarning="false"
+         failOnNotice="false"
+         failOnDeprecation="false">
+    <testsuites>
+        <testsuite name="integration">
+            <directory>tests/integration</directory>
+        </testsuite>
+    </testsuites>
+
+    <groups>
+        <exclude>
+            <group>known-bug</group>
+        </exclude>
+    </groups>
+
+    <source>
+        <include>
+            <directory>src/includes</directory>
+            <file>src/course-customizer-php8.1.php</file>
+        </include>
+    </source>
+</phpunit>

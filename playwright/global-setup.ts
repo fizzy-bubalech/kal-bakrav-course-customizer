@@ -1,4 +1,5 @@
 import { chromium, type FullConfig } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -47,6 +48,15 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   const baseURL = process.env.E2E_BASE_URL ?? config.use?.baseURL;
   if (!baseURL) {
     throw new Error('[e2e] E2E_BASE_URL is required');
+  }
+
+  if (process.env.E2E_RESET_SNAPSHOT === '1') {
+    const projectDir = process.env.DDEV_PROJECT_DIR ?? path.join(process.env.HOME ?? '', 'Projects/kalbakrav.co.il');
+    execFileSync(
+      'newgrp',
+      ['docker', '-c', `ddev snapshot restore ${process.env.E2E_SNAPSHOT_NAME ?? 'e2e-baseline'}`],
+      { cwd: projectDir, stdio: 'inherit' },
+    );
   }
 
   fs.mkdirSync(authDir, { recursive: true });
