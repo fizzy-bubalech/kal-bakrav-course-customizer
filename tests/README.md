@@ -215,6 +215,8 @@ test preflight job fails. After building the ZIP it unpacks the artifact and run
 `tests/release/verify-archive.sh`, which checks:
 
 - the required plugin, admin, JS, vendor, README, and LICENSE files exist;
+- only the root `src/vendor` Composer directory is excluded; first-party
+  `admin/vendor/dual-listbox` and `js/vendor/chart.js` assets stay in the archive;
 - development files did not leak into the archive;
 - Composer autoload loads PhpSpreadsheet and ExpressionLanguage;
 - every PHP file in the artifact passes `php -l`.
@@ -277,6 +279,18 @@ Observed quiz DOM (LearnDash 4.22 + Elementor quiz widget, staging quiz 14339):
 - COUNT and TIME specs assert the exact stored value from `E2E_COUNT_ANSWER` and the
   parsed `E2E_TIME_ANSWER`. The repeated-attempt spec performs two real submissions,
   records two distinct `submission_id` values, and asserts `before + 2`.
+- `completeQuiz()` waits for the custom `save_quiz_results` response plus LearnDash's
+  native `ld_adv_quiz_pro_ajax` check and `wp_pro_quiz_completed_quiz` completion
+  responses. It does not return while LearnDash is still committing `_sfwd-quizzes`.
+- `resetQuizAttempts()` is limited to the dedicated fixture user. It verifies that
+  statistic rows, statistic references, quiz/lesson activity, and `_sfwd-quizzes` /
+  `_sfwd-course_progress` metadata are gone. It then runs the direct PHP probe in
+  `tests/fixtures/object-cache-probe.php`, which clears `$_SERVER['argv']` before
+  `wp-load.php` so the uPress drop-in is active, requires
+  `wp_using_ext_object_cache()`, proves set/get survives a separate process, flushes,
+  and requires the next process to see the key gone. A residual write, default-cache
+  fallback, failed flush, or stale probe fails the setup instead of pretending the retry
+  cap is a product bug.
 - The debug-log spec compares byte offsets and checks the appended content for old PII
   markers instead of counting only `course-customizer` lines.
 - Specs for optional pages skip themselves when their environment variables are missing.

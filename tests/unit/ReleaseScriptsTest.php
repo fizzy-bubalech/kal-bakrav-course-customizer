@@ -60,12 +60,14 @@ final class ReleaseScriptsTest extends TestCase
             );
         }
 
-        $result = $this->runCommand(['php', '-l', 'tests/scripts/check-known-bugs.php']);
-        $this->assertSame(
-            0,
-            $result['status'],
-            "check-known-bugs.php has a PHP syntax error: {$result['stderr']}"
-        );
+        foreach (['tests/scripts/check-known-bugs.php', 'tests/fixtures/object-cache-probe.php'] as $script) {
+            $result = $this->runCommand(['php', '-l', $script]);
+            $this->assertSame(
+                0,
+                $result['status'],
+                "{$script} has a PHP syntax error: {$result['stderr']}"
+            );
+        }
     }
 
     public function test_activation_smoke_uses_original_plugin_and_shared_host_guard(): void
@@ -138,5 +140,61 @@ final class ReleaseScriptsTest extends TestCase
             '/needs\.integration\.result == \'success\'/',
             $block
         );
+    }
+
+    public function test_object_cache_probe_uses_direct_php_bootstrap(): void
+    {
+        $probe = (string) file_get_contents($this->root() . '/tests/fixtures/object-cache-probe.php');
+        $argvClear = strpos($probe, "\$_SERVER['argv'] = [];");
+        $wpLoad = strpos($probe, "require \$wpRoot . '/wp-load.php';");
+        $this->assertNotFalse($argvClear);
+        $this->assertNotFalse($wpLoad);
+        $this->assertLessThan($wpLoad, $argvClear, 'argv must be cleared before wp-load.php');
+        $this->assertStringContainsString('wp_using_ext_object_cache()', $probe);
+        $this->assertStringContainsString('wp_cache_flush()', $probe);
+
+        $db = (string) file_get_contents($this->root() . '/playwright/helpers/db.ts');
+        $this->assertStringContainsString("'ddev',\n    'exec',", $db);
+        $this->assertStringNotContainsString("wpCli(['cache', 'flush'])", $db);
+        $this->assertStringNotContainsString("wpCli(['eval', 'wp_cache_set", $db);
+    }
+
+    public function test_release_rsync_excludes_only_root_composer_vendor(): void
+    {
+        $workflow = (string) file_get_contents($this->root() . '/.github/workflows/release.yml');
+
+        $this->assertStringContainsString("--exclude='/vendor/'", $workflow);
+        $this->assertStringNotContainsString("--exclude='vendor'", $workflow);
+    }
+
+    public function test_root_anchored_rsync_keeps_first_party_vendor_assets(): void
+    {
+        $temp = sys_get_temp_dir() . '/astcc-rsync-' . bin2hex(random_bytes(6));
+        $source = $temp . '/src';
+        $destination = $temp . '/release';
+
+        try {
+            mkdir($source . '/vendor', 0777, true);
+            mkdir($source . '/admin/vendor/dual-listbox', 0777, true);
+            mkdir($source . '/js/vendor/chart.js', 0777, true);
+            file_put_contents($source . '/vendor/composer-installed.php', 'root composer dependency');
+            file_put_contents($source . '/admin/vendor/dual-listbox/dual-listbox.js', 'first-party admin asset');
+            file_put_contents($source . '/js/vendor/chart.js/chart.min.js', 'first-party chart asset');
+
+            $result = $this->runCommand([
+                'rsync',
+                '-a',
+                '--exclude=/vendor/',
+                $source . '/',
+                $destination . '/',
+            ]);
+
+            $this->assertSame(0, $result['status'], $result['stderr']);
+            $this->assertFileDoesNotExist($destination . '/vendor/composer-installed.php');
+            $this->assertFileExists($destination . '/admin/vendor/dual-listbox/dual-listbox.js');
+            $this->assertFileExists($destination . '/js/vendor/chart.js/chart.min.js');
+        } finally {
+            $this->runCommand(['rm', '-rf', $temp]);
+        }
     }
 }

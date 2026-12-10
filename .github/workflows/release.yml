@@ -44,7 +44,7 @@ jobs:
 
           mkdir "$RELEASE_PROJECT_NAME"
 
-          rsync -av --exclude='vendor' ./src/ README* LICENSE* "$RELEASE_PROJECT_NAME"
+          rsync -av --exclude='/vendor/' ./src/ README* LICENSE* "$RELEASE_PROJECT_NAME"
 
           composer install --working-dir="$RELEASE_PROJECT_NAME" --no-dev --optimize-autoloader
 

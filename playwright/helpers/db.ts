@@ -12,14 +12,55 @@ import { assertSafeBrowserEnvironment, assertSafeDestructiveUser } from './safet
 
 const projectDir = process.env.DDEV_PROJECT_DIR ?? path.join(process.env.HOME ?? '', 'Projects/kalbakrav.co.il');
 
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
 export function wpCli(args: string[], input?: string): string {
   assertSafeBrowserEnvironment();
   // The ddev docker socket needs the docker group. `newgrp` obtains it without a
   // re-login, which keeps this working from CI and from agent shells alike.
-  const command = ['ddev', 'wp', ...args.map((arg) => `'${arg.replace(/'/g, `'\\''`)}'`)].join(' ');
+  const command = ['ddev', 'wp', ...args.map(shellQuote)].join(' ');
   return execFileSync('newgrp', ['docker', '-c', command], {
     cwd: projectDir,
     input,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
+}
+
+/**
+ * Exercise the real persistent object cache through a direct PHP process.
+ *
+ * `wp eval` and `wp cache flush` are skipped by the uPress drop-in because their
+ * CLI argv is non-empty, so they can silently test the default in-memory cache.
+ * The probe script clears $_SERVER['argv'] before wp-load and requires
+ * wp_using_ext_object_cache() in every process.
+ */
+function objectCacheProbe(action: 'set' | 'get' | 'flush'): string {
+  assertSafeBrowserEnvironment();
+  const scriptPath = path.resolve(process.cwd(), 'tests/fixtures/object-cache-probe.php');
+  const wpRoot = process.env.WP_ROOT ?? '/var/www/html/public_html';
+  let host = 'kalbakrav-co-il.ddev.site';
+  try {
+    host = new URL(process.env.E2E_BASE_URL ?? 'https://kalbakrav-co-il.ddev.site').hostname;
+  } catch {
+    // Keep the documented local default; the probe only needs a stable cache-key host.
+  }
+
+  const command = [
+    'ddev',
+    'exec',
+    'env',
+    `WP_ROOT=${shellQuote(wpRoot)}`,
+    `ASTCC_CACHE_PROBE_ACTION=${shellQuote(action)}`,
+    `ASTCC_CACHE_PROBE_HOST=${shellQuote(host)}`,
+    'php',
+    shellQuote(scriptPath),
+  ].join(' ');
+
+  return execFileSync('newgrp', ['docker', '-c', command], {
+    cwd: projectDir,
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
   }).trim();
@@ -92,8 +133,30 @@ export function resetQuizAttempts(userLogin: string): void {
   sql(`DELETE FROM ini_learndash_pro_quiz_statistic_ref WHERE user_id = ${userId}`);
   sql(`DELETE FROM ini_learndash_user_activity WHERE user_id = ${userId} AND activity_type IN ('quiz','lesson')`);
   sql(`DELETE FROM ini_usermeta WHERE user_id = ${userId} AND meta_key IN ('_sfwd-quizzes','_sfwd-course_progress')`);
-  // LearnDash reads progress through the object cache; stale entries keep the quiz locked.
-  wpCli(['cache', 'flush']);
+  assertNoRowsLeft(
+    'quiz progress metadata',
+    `SELECT COUNT(*) FROM ini_usermeta WHERE user_id = ${userId} AND meta_key IN ('_sfwd-quizzes','_sfwd-course_progress')`,
+  );
+
+  // LearnDash reads progress through the persistent object cache. Prove the real
+  // backend is active and cross-process, then flush it and prove the probe is gone.
+  // A default in-memory fallback must not pass this check.
+  const probeSet = objectCacheProbe('set');
+  if (probeSet !== 'set') {
+    throw new Error(`[e2e] Object-cache probe set failed: ${probeSet}`);
+  }
+  const probeBeforeFlush = objectCacheProbe('get');
+  if (probeBeforeFlush !== 'present') {
+    throw new Error(`[e2e] Object-cache probe did not survive a process: ${probeBeforeFlush}`);
+  }
+  const probeFlush = objectCacheProbe('flush');
+  if (probeFlush !== 'flushed') {
+    throw new Error(`[e2e] Object-cache flush failed: ${probeFlush}`);
+  }
+  const probeAfterFlush = objectCacheProbe('get');
+  if (probeAfterFlush !== 'cleared') {
+    throw new Error(`[e2e] Object-cache flush left a stale probe: ${probeAfterFlush}`);
+  }
 }
 
 /** Removes E2E rows so repeated runs do not pollute admin reports. */

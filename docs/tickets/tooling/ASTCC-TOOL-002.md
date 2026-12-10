@@ -103,4 +103,54 @@ Review fixes:
   for the original-plugin discovery, host guard, restoration ordering, non-hidden cleanup
   failures, and serialized E2E dependency.
 
+Real-browser isolation correction:
+
+- Full Playwright run: 24 tests, 6 passed, 7 skipped, 11 failed. Failures showed
+  `.wpProQuiz_content` absent and LearnDash saying one attempt was already used, not a
+  product mapping fatal. Existing staging `e2e_student` statistic references were deleted
+  between tests, but `_sfwd-quizzes` could reappear with a partial finished reference,
+  matching a reset/commit race.
+- `completeQuiz()` now starts response waits before the finish click and waits for the
+  custom `save_quiz_results` response, the native `ld_adv_quiz_pro_ajax` check, and the
+  native `wp_pro_quiz_completed_quiz` completion. It verifies the custom save JSON
+  succeeded and both native responses were HTTP-ok. It no longer returns immediately
+  after the click.
+- `resetQuizAttempts()` remains limited to the dedicated fixture user (`E2E_STUDENT_USER`,
+  also in `E2E_FIXTURE_USERS`). It now verifies zero remaining statistic rows, statistic
+  references, quiz/lesson activity, and `_sfwd-quizzes` / `_sfwd-course_progress`
+  metadata, and requires the direct PHP object-cache probe to prove the uPress drop-in is
+  active, a value survives a separate process, and that process flushes it. No repeats
+  setting or global attempt wipe was added.
+- SEC-002 same-ID retry semantics and the two legitimate attempt spec are unchanged. The
+  two-attempt test still records distinct submission IDs and asserts `before + 2`.
+- Host evidence after the correction: Node 39 passed; `npx playwright test --list` listed
+  all 24 tests; PHPUnit and static checks remain green.
+- Main must rerun the real browser suite on the isolated worktree after integration. This
+  ticket stays `in-progress` until that full browser pass, not merely the host/list checks.
+
+Default-cache probe correction:
+
+- Review found the first probe used `wp eval` / `wp cache flush`. The uPress drop-in
+  disables itself when `$_SERVER['argv']` is non-empty, so that probe exercised the
+  default in-memory cache and could pass without flushing Memcached.
+- Added `tests/fixtures/object-cache-probe.php`, invoked directly with
+  `ddev exec php` rather than `wp eval`. It sets `$_SERVER['argv'] = []` before
+  `require wp-load.php`, requires `wp_using_ext_object_cache()` in every process, sets a
+  probe, reads it from a separate process, flushes through the real backend, and requires
+  the next process to see it cleared.
+- Added source tests for argv ordering, the external-cache requirement, direct-PHP
+  invocation, and absence of the old `wp eval` / `wp cache flush` probe paths.
+
+Release archive correction:
+
+- The tag workflow used `rsync --exclude='vendor'`, which excludes every nested
+  `vendor` directory. That dropped first-party `admin/vendor/dual-listbox` and
+  `js/vendor/chart.js` from the artifact.
+- Changed the exclusion to root-anchored `--exclude='/vendor/'`, so only the root
+  `src/vendor` Composer directory is removed and reinstalled later.
+- Added a release source assertion and a real `rsync` fixture test proving the root
+  Composer vendor is excluded while both first-party nested vendor assets survive.
+  The existing archive verifier already requires `js/vendor/chart.js/chart.min.js` and
+  `admin/vendor/dual-listbox/dual-listbox.js`.
+
 This ticket is left `in-progress` until those real staging checks pass.
