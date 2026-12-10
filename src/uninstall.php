@@ -10,7 +10,6 @@ function ast_kbcc_custom_drop_db_tables()
 {
     global $wpdb;
     $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}results, {$wpdb->prefix}exercises ");
-    error_log("! ! ! DROPPED TABLES EXERCISES AND RESULTS ! ! !");
 }
 
 

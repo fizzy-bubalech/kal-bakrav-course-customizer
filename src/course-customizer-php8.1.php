@@ -201,7 +201,6 @@ class Course_Customizer
     {
         $post_type = get_post_type();
         if ($post_type != "sfwd-courses") {
-            error_log("didn't detect a course page");
             return;
         }
         static $style_enqueued = false;
@@ -306,11 +305,6 @@ class Course_Customizer
         }
 
         $results = [];
-        $user_id = get_current_user_id();
-		error_log('Save function reached');
-		error_log('POST data: ' . print_r($_POST, true));
-		error_log('Nonce valid: ' . (wp_verify_nonce($_POST['nonce'], "my_ajax_nonce") ? 'yes' : 'no'));
-		
 
         foreach ($quiz_data as $questionId => $user_answer) {
             $exercise = $this->quiz_handler->exercise_from_question_id(
@@ -447,11 +441,9 @@ class Course_Customizer
 
         $quiz_id = intval($_POST["quiz_id"]);
 
-        error_log("Quiz ID = ".$quiz_id);
         $questions_ids = $this->database_manager->get_questions_ids_from_quiz_id(
             $quiz_id
         );
-        error_log("questions_ids = [".implode(", ", $questions_ids)."]");
         $response = [];
 
         foreach ($questions_ids as $question_id) {

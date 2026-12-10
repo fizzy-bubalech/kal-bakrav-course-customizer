@@ -60,7 +60,6 @@ class ASTCC_Quiz_Handler
     public function is_time_question_from_question_id($question_id)
     {
         $exercise = $this->exercise_from_question_id($question_id);
-        error_log("exercise on line 62: " . print_r($exercise, true));
         $is_time = ($exercise["exercise_type"] === "TIME");
         return $is_time;
     }
@@ -93,34 +92,28 @@ class ASTCC_Quiz_Handler
                     $question_text,
                     $matches
                 );
-                error_log("Line 92: " . print_r($matches, true));
             }
 
             if ($match) {
-                error_log("Matches on line 95: " . print_r($matches, true));
                 if (!empty($matches[3])) {
                     $expression = trim($matches[3][0]);
                 } else {
                     $expression = trim($matches[2][0]);
                 }
-                error_log("LINE 97" . gettype($expression));
                 $decoded_expression = html_entity_decode(
                     $expression,
                     ENT_QUOTES,
                     "UTF-8"
                 );
-                error_log("line 103" . $decoded_expression);
                 $variables = $this->expression_evaluator->extract_variables(
                     $decoded_expression
                 );
-                error_log("line 107: " . print_r($variables, true));
                 if (count($variables) !== 0) {
                     foreach ($variables as $variable) {
                         $variable = preg_replace('/_dbtype$/', "", $variable);
                         $this->exercise_cache[$question_id] = $this->database_manager->get_exercise_by_name(
                             $variable
                         );
-                        error_log("Line 114: " . print_r($this->exercise_cache, true));
                     }
                 }
             }

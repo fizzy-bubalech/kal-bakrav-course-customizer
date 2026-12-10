@@ -68,14 +68,13 @@ final class SourcePolicyTest extends TestCase
     }
 
     /**
-     * ASTCC-SEC-001: never log request data or answers.
+     * ASTCC-SEC-001: no first-party PHP logging during request processing.
      */
-    #[Group('known-bug')]
     public function test_request_data_is_never_logged(): void
     {
-        $hits = $this->findMatches('/error_log\s*\([^;]*(?:\$_(POST|GET|REQUEST)|print_r\s*\(\s*\$_POST)/s');
+        $hits = $this->findMatches('/\berror_log\s*\(/');
 
-        $this->assertSame([], $hits, 'Request data is logged: ' . json_encode($hits, JSON_PRETTY_PRINT));
+        $this->assertSame([], $hits, 'First-party PHP logging found: ' . json_encode($hits, JSON_PRETTY_PRINT));
     }
 
     /**

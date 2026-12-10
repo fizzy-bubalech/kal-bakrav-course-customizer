@@ -57,8 +57,6 @@ class ASTCC_Shotcodes
             $url = home_url();
         }
 
-        error_log('Processed URL: ' . $url);
-
         // Store the URL in WordPress options with the current user ID
         $user_id = get_current_user_id();
         update_option('quiz_completion_redirect_' . $user_id, $url);

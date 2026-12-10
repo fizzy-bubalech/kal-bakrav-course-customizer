@@ -218,7 +218,6 @@ class ASTCC_Database_Manager
 
             if($column_name == "exercise_type"){
               $this->populate_execersie_type_column();
-              error_log("ADDING EXERCISE TYPE COLUMN AND POPULATING IT");
             }
         }
     }
@@ -230,8 +229,9 @@ class ASTCC_Database_Manager
       $sql = "ALTER TABLE $table_name MODIFY COLUMN $column_name TEXT";
       $result = $this->wpdb->query( $sql );
       if ( $result === false ) {
-          error_log( "SQL Error: " . $wpdb->last_error );
+          return false;
       }
+      return true;
     }
     public function add_min_max_columns(): void
     {
@@ -460,12 +460,6 @@ class ASTCC_Database_Manager
             ["%d", "%d"] // Data format for where clause
         );
 
-        if ($updated === false) {
-            // Error handling
-            error_log(
-                "Failed to update answer_data: " . $this->wpdb->last_error
-            );
-        }
     }
 
     /**
@@ -584,10 +578,8 @@ class ASTCC_Database_Manager
         );
 
         if ($this->wpdb->last_error) {
-            error_log("Could not delete exercise: " . $this->wpdb->last_error);
             return false;
         }
-        error_log("Deleted Exercise: " . $exercise_id);
         return true;
     }
 
@@ -729,8 +721,6 @@ class ASTCC_Database_Manager
     public function get_questions_ids_from_quiz_id(int $quiz_id): array
     {
       $question_ids = learndash_get_quiz_questions($quiz_id);
-        
-      error_log("Questions in db class = [". join(", ", $question_ids)."]");
 
         return $question_ids;
     }

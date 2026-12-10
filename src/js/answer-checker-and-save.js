@@ -552,11 +552,6 @@ function toggleProceedButtonVisibility(button, isValid) {
 // Submit all answers
 async function submitAllAnswers() {
   try {
-    console.log(
-      "Submitting answers:",
-      JSON.stringify(CourseCustomizer.validAnswers),
-    );
-
     const response = await fetch(myAjax.ajaxurl, {
       method: "POST",
       headers: {

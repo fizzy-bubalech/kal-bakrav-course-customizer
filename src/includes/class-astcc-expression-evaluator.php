@@ -173,7 +173,6 @@ class ASTCC_Expression_Evaluator
                     $matches,
                     PREG_SET_ORDER
                 );
-                error_log("PREG_MATCH_ALL RESULT:" . print_r($matches, true));
                 return $this->process_expression([0, $matches[0][1]], true);
             } else if (strpos($input_string, $func_name) !== false) {
                 // Function name found in string, execute the function
