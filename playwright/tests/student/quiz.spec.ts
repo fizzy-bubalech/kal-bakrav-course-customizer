@@ -159,6 +159,11 @@ test.describe('student quiz flow', () => {
       expect(first?.result_id).toBeGreaterThan(previous.result_id);
     }
 
+    // LearnDash repeat=1 caps attempts per quiz. Reset only the fixture user's
+    // LearnDash attempt state between two legitimate attempts; custom ini_results
+    // rows stay untouched and must accumulate to before + 2.
+    resetQuizAttempts(user as string);
+
     await submitAttempt();
     await expect
       .poll(() => countResults(user as string, exerciseId as string), { timeout: 30_000 })
@@ -183,6 +188,8 @@ test.describe('student quiz flow', () => {
    *   null exercise_type) because the server has no ordinary question to return;
    * - an ordinary `.wpProQuiz_listItem` with that Pro ID is cloned in before the
    *   plugin initializes, then stripped of inputs so it cannot validate or save.
+   *   The clone is placed outside LearnDash's native `.wpProQuiz_list` so the
+   *   native checkAnswers/finish lifecycle still processes only real questions.
    * All other AJAX requests continue untouched.
    */
   test('mixed ordinary question does not block tracked submission', async ({ page }) => {
@@ -223,7 +230,10 @@ test.describe('student quiz flow', () => {
       const injectOrdinaryQuestion = () => {
         if (injected) return;
         const first = document.querySelector('.wpProQuiz_listItem');
-        if (!first?.parentNode) return;
+        if (!first) return;
+        const nativeList = first.closest('.wpProQuiz_list');
+        const nativeParent = nativeList?.parentNode;
+        if (!nativeList || !nativeParent) return;
 
         const clone = first.cloneNode(true) as HTMLElement;
         clone.classList.add('astcc-ordinary-question');
@@ -238,7 +248,10 @@ test.describe('student quiz flow', () => {
         clone.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
         clone.querySelectorAll('label[for]').forEach((label) => label.removeAttribute('for'));
 
-        first.parentNode.insertBefore(clone, first.nextSibling);
+        // Keep the synthetic node out of LearnDash's native question list. Keeping
+        // it inside makes native checkAnswers process the same question twice and
+        // can prevent sendCompletedQuiz from running.
+        nativeParent.insertBefore(clone, nativeList.nextSibling);
         injected = true;
       };
 
@@ -249,6 +262,7 @@ test.describe('student quiz flow', () => {
 
     await openQuiz(page);
     await expect(page.locator('.astcc-ordinary-question')).toHaveCount(1);
+    await expect(page.locator('.wpProQuiz_list > .astcc-ordinary-question')).toHaveCount(0);
 
     await completeQuiz(page, {
       count: process.env.E2E_COUNT_ANSWER ?? '20',

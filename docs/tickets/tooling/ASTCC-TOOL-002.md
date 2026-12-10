@@ -176,4 +176,22 @@ Real-probe flush return correction:
 - Added a source assertion accepting uPress integer success and rejecting the old strict
   identity check. The staging reset failures were false negatives, not product failures.
 
+Latest real-browser corrections:
+
+- Two-attempt spec: the first submit passed, but the second could not open because
+  LearnDash `repeat=1` was still set. Added `resetQuizAttempts(user)` between the two
+  legitimate attempts. It resets only the fixture user's LearnDash attempt state and
+  leaves custom `ini_results` untouched, so the contract stays `before + 2` with two
+  distinct submission IDs. Separate testcases and a second attempt in one testcase both
+  need that reset.
+- Mixed ordinary-question spec: staging showed custom `save_quiz_results` success and
+  native `ld_adv_quiz_pro_ajax` HTTP 200, but no `wp_pro_quiz_completed_quiz`. LearnDash
+  iterates `.wpProQuiz_list` direct children for `checkQuestion`/finish; the injected
+  clone was inside that list, so native check processed the same question twice. The
+  synthetic node now sits outside the native list while the plugin still sees it via
+  `.wpProQuiz_listItem`. The native completion wait remains required rather than being
+  removed or replaced with a sleep/imprecise API.
+- Added an assertion that the synthetic ordinary question is outside
+  `.wpProQuiz_list`; the reset and completion anti-race checks are unchanged.
+
 This ticket is left `in-progress` until those real staging checks pass.

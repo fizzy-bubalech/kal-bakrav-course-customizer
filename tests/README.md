@@ -289,7 +289,14 @@ Observed quiz DOM (LearnDash 4.22 + Elementor quiz widget, staging quiz 14339):
   also proves the row exists.
 - COUNT and TIME specs assert the exact stored value from `E2E_COUNT_ANSWER` and the
   parsed `E2E_TIME_ANSWER`. The repeated-attempt spec performs two real submissions,
-  records two distinct `submission_id` values, and asserts `before + 2`.
+  records two distinct `submission_id` values, and asserts `before + 2`. LearnDash
+  `repeat=1` still requires a reset between the two attempts; the spec resets only the
+  fixture user's LearnDash attempt state, never the custom `ini_results` rows. Separate
+  testcases and a second attempt inside one testcase both need that reset.
+- The mixed-question spec injects its synthetic ordinary question outside LearnDash's
+  native `.wpProQuiz_list`. Keeping it inside makes native `checkAnswers` process the
+  same question twice and can prevent `sendCompletedQuiz`; the test still exercises the
+  plugin's ordinary-question path while leaving the native completion lifecycle intact.
 - `completeQuiz()` waits for the custom `save_quiz_results` response plus LearnDash's
   native `ld_adv_quiz_pro_ajax` check and `wp_pro_quiz_completed_quiz` completion
   responses. It does not return while LearnDash is still committing `_sfwd-quizzes`.
