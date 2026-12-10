@@ -9,7 +9,14 @@ WordPress plugin for LearnDash course customization.
 - Admin UI/JS/CSS: `src/admin/`
 - Front-end assets: `src/js/` and `src/includes/js/`
 - Composer dependencies: `src/composer.json`
-- No test suite or static analysis yet. See `docs/tech-debt/05-tooling-upgrades.md` and `ASTCC-TOOL-002`.
+- Tests and static analysis live in `tests/`; see `tests/README.md`.
+  Install once: `php src/composer.phar install --working-dir=tests`.
+  Run: `./tests/vendor/bin/phpunit`,
+  `./tests/vendor/bin/phpstan analyse --memory-limit=1G`,
+  `./tests/vendor/bin/phpcs --standard=phpcs.xml.dist -n`,
+  `npm run test:js`, `php tests/fuzz/fuzz.php`.
+  E2E and integration suites need ddev staging: `npx playwright test` and
+  `ddev exec bash tests/integration/run.sh`.
 
 ## Roles and access
 
