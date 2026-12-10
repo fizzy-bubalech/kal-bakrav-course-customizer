@@ -26,19 +26,25 @@ function attach_edit_button_listeners() {
   const cells = document.querySelectorAll(".trigger");
 
   cells.forEach((cell) => {
-    const editIcon = cell.querySelector(".hover-target");
-    const initialValue = cell.childNodes[0].textContent.trim();
-
     cell.addEventListener("click", function (e) {
       if (e.target.classList.contains("dashicons-edit")) {
-        startEditing(cell, initialValue);
+        startEditing(cell);
       }
     });
   });
 }
 
-function startEditing(cell, initialValue) {
-  const currentValue = cell.childNodes[0].textContent.trim();
+function readCellValue(cell) {
+  const valueNode = cell.childNodes[0];
+  const text = valueNode ? valueNode.textContent : "";
+
+  return text.trim();
+}
+
+function startEditing(cell) {
+  // Read the value at edit time. The cell may have been saved since the
+  // listener was attached, so an initial closure value would be stale.
+  const currentValue = readCellValue(cell);
 
   // Create edit container
   const editContainer = document.createElement("div");
@@ -55,7 +61,7 @@ function startEditing(cell, initialValue) {
   saveIcon.className = "dashicons dashicons-saved save-button";
 
   // Clear cell and add new elements
-  cell.innerHTML = "";
+  cell.textContent = "";
   editContainer.appendChild(input);
   editContainer.appendChild(saveIcon);
   cell.appendChild(editContainer);
@@ -63,21 +69,19 @@ function startEditing(cell, initialValue) {
   input.focus();
 
   // Handle save
-  saveIcon.addEventListener(
-    "click",
-    save.bind(null, input, cell, initialValue),
-  );
+  saveIcon.addEventListener("click", save.bind(null, input, cell, currentValue));
   input.addEventListener("keyup", function (e) {
-    if (e.key === "Enter") save(input, cell, initialValue);
-    if (e.key === "Escape") restoreCell(initialValue, cell);
+    if (e.key === "Enter") save(input, cell, currentValue);
+    if (e.key === "Escape") restoreCell(currentValue, cell);
   });
 }
 
 function save(input, cell, initialValue) {
-  const newValue = input.value;
+  const newValue = String(input.value).trim();
   if (newValue === initialValue) {
-    console.log("Detected no change, not saving");
-    return;
+    // Nothing changed: close the editor and leave the value untouched.
+    restoreCell(initialValue, cell);
+    return Promise.resolve();
   }
   const exerciseId = cell
     .closest("tr")
@@ -89,7 +93,7 @@ function save(input, cell, initialValue) {
   formData.append("min_value", newValue);
   formData.append("nonce", exerciseAdminObj.nonce);
 
-  fetch(exerciseAdminObj.ajaxurl, {
+  return fetch(exerciseAdminObj.ajaxurl, {
     method: "POST",
     body: formData,
     credentials: "same-origin",
@@ -97,7 +101,12 @@ function save(input, cell, initialValue) {
     .then((response) => response.json())
     .then((data) => {
       if (data.success) {
-        restoreCell(data.data.new_value, cell);
+        // Show the value the database stored, not the raw input text.
+        const savedValue =
+          data.data && data.data.new_value !== undefined
+            ? String(data.data.new_value)
+            : newValue;
+        restoreCell(savedValue, cell);
       } else {
         alert(exerciseAdminObj.strings.saveFailed);
         restoreCell(initialValue, cell);
@@ -111,8 +120,12 @@ function save(input, cell, initialValue) {
 }
 
 function restoreCell(value, cell) {
-  cell.innerHTML =
-    value + '<span class="hover-target dashicons dashicons-edit"></span>';
+  // textContent keeps the value inert. Build the icon node separately so the
+  // cell never parses stored data as HTML.
+  cell.textContent = String(value);
+  const editIcon = document.createElement("span");
+  editIcon.className = "hover-target dashicons dashicons-edit";
+  cell.appendChild(editIcon);
 }
 
 // Main initialization function

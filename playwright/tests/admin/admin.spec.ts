@@ -18,35 +18,63 @@ test.describe('admin', () => {
     requireAuth('admin');
   });
 
-  test('inline min edit persists without changing the value', async ({ page }) => {
+  test('inline min edit persists a changed value and stays editable', async ({ page }) => {
     const exerciseId = process.env.E2E_EXERCISE_ID;
     test.skip(!exerciseId, 'E2E_EXERCISE_ID not set');
 
-    // The current handler always answers "Update failed" (ASTCC-BUG-003), so the
-    // success assertion below is the intended behaviour, not today's behaviour.
-    test.fail(true, 'ASTCC-BUG-003: inline edit always reports failure');
+    const fixture = sql(
+      `SELECT min, max FROM ini_exercises WHERE exercise_id = ${Number(exerciseId)}`,
+    );
+    const [originalMin, max] = fixture.split('\t').map(Number);
+    test.skip(!Number.isInteger(originalMin), 'exercise fixture row is missing');
 
-    await page.goto(exercisesPage);
+    const candidates = [originalMin + 1, originalMin - 1, Math.min(max, originalMin + 2)]
+      .filter((value) => value >= 0 && value <= max && value !== originalMin);
+    const values = [...new Set(candidates)];
+    test.skip(values.length === 0, 'exercise fixture has no different valid min value');
 
-    const row = page
-      .locator('tr:has(td.trigger)')
-      .filter({ hasText: new RegExp(`^\\s*${exerciseId}\\b`) })
-      .first();
-    await expect(row).toBeVisible();
+    const storedMin = (): number =>
+      Number(sql(`SELECT min FROM ini_exercises WHERE exercise_id = ${Number(exerciseId)}`));
 
-    const cell = row.locator('td.trigger');
-    const before = ((await cell.textContent()) ?? '').trim().split(/\s+/)[0];
-    // The edit icon is wrapped by a hover overlay; dispatch the click directly.
-    await cell.locator('.dashicons-edit').dispatchEvent('click');
+    try {
+      await page.goto(exercisesPage);
 
-    const input = cell.locator('input.edit-input');
-    await input.fill(before);
-    await cell.locator('.save-button').dispatchEvent('click');
+      const row = page
+        .locator('tr:has(td.trigger)')
+        .filter({ hasText: new RegExp(`^\\s*${Number(exerciseId)}\\b`) })
+        .first();
+      await expect(row).toBeVisible();
 
-    await expect(page.locator('.notice-success, .astcc-success')).toBeVisible({ timeout: 10_000 });
+      const cell = row.locator('td.trigger');
+      const attemptSave = async (value: number): Promise<void> => {
+        await cell.hover();
+        await cell.locator('.dashicons-edit').dispatchEvent('click');
 
-    const stored = sql(`SELECT min FROM ini_exercises WHERE exercise_id = ${Number(exerciseId)}`);
-    expect(Number(stored)).toBe(Number(before));
+        const input = cell.locator('input.edit-input');
+        await input.fill(String(value));
+        await cell.locator('.save-button').dispatchEvent('click');
+
+        await expect(cell).toHaveText(String(value), { timeout: 10_000 });
+        await expect(cell.locator('input.edit-input')).toHaveCount(0);
+        expect(storedMin()).toBe(value);
+      };
+
+      // A changed value must round-trip and display the integer the database kept.
+      await attemptSave(values[0]);
+
+      // A second save from the same page catches any stale listener value.
+      if (values[1] !== undefined) {
+        await attemptSave(values[1]);
+        await expect(cell).toHaveText(String(values[1]));
+      }
+
+      // The cell remains editable after a save.
+      await cell.hover();
+      await expect(cell.locator('.dashicons-edit')).toBeVisible();
+    } finally {
+      // Always restore the fixture, including after a failed assertion.
+      sql(`UPDATE ini_exercises SET min = ${Number(originalMin)} WHERE exercise_id = ${Number(exerciseId)}`);
+    }
   });
 
   test('deleting an exercise asks for confirmation', async ({ page }) => {

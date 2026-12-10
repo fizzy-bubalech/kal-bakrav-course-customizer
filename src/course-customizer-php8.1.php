@@ -25,6 +25,8 @@ require_once __DIR__ . "/includes/class-astcc-reports.php";
 
 class Course_Customizer
 {
+    private const ACTIVATION_NOTICE_TRANSIENT = "astcc_activation_notice";
+
     private static $instance = null;
     public $database_manager;
     public $quiz_handler;
@@ -85,6 +87,10 @@ class Course_Customizer
         register_activation_hook(__FILE__, [
             $this->database_manager,
             "install_or_upgrade_schema",
+        ]);
+        register_activation_hook(__FILE__, [
+            $this,
+            "queue_activation_notice",
         ]);
         add_action("plugins_loaded", [
             $this->database_manager,
@@ -210,11 +216,27 @@ class Course_Customizer
         $style_handle = "course-style";
         $style_filename = "course-style.css";
         wp_enqueue_style($style_handle, plugins_url("includes/css/{$style_filename}", __FILE__), filemtime(plugin_dir_path(__FILE__) . "includes/css/{$style_filename}"));
-        $style_enqueued = false;
+        $style_enqueued = true;
+    }
+
+    /**
+     * Store the one-time activation notice state.
+     *
+     * @return void
+     */
+    public function queue_activation_notice()
+    {
+        set_transient(self::ACTIVATION_NOTICE_TRANSIENT, 1, HOUR_IN_SECONDS);
     }
 
     public function activation_notice()
     {
+        if (!get_transient(self::ACTIVATION_NOTICE_TRANSIENT)) {
+            return;
+        }
+        // Consume the state so the notice never becomes permanent.
+        delete_transient(self::ACTIVATION_NOTICE_TRANSIENT);
+
         // Add a unique ID to the notice div for targeting with JavaScript
         echo '<div id="course-customizer-notice" class="notice notice-success is-dismissible"><p>Course Customizer plugin activated!</p></div>';
 

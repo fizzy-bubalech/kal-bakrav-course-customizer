@@ -21,7 +21,7 @@ Total: 45
 | [ASTCC-BUG-016](bugs/ASTCC-BUG-016.md) | p1 | bug | backend | open | Preserve intended attempts in report exports |
 | [ASTCC-BUG-017](bugs/ASTCC-BUG-017.md) | p1 | bug | frontend | done | Support mixed tracked and ordinary quiz questions |
 | [ASTCC-BUG-010](bugs/ASTCC-BUG-010.md) | p2 | bug | backend | open | Fix shortcode names, attribute parsing, and JS-safe output |
-| [ASTCC-BUG-011](bugs/ASTCC-BUG-011.md) | p2 | bug | frontend | open | Fix admin inline edit state and activation notice |
+| [ASTCC-BUG-011](bugs/ASTCC-BUG-011.md) | p2 | bug | frontend | done | Fix admin inline edit state and activation notice |
 | [ASTCC-BUG-012](bugs/ASTCC-BUG-012.md) | p2 | bug | frontend | done | Fix reports page DualListbox initialization order |
 | [ASTCC-BUG-013](bugs/ASTCC-BUG-013.md) | p2 | bug | db | open | Fix destructive quiz-statistic helpers, missing LIMIT, and transactions |
 | [ASTCC-BUG-014](bugs/ASTCC-BUG-014.md) | p2 | bug | backend | open | Fix time formatting edge cases and timezone handling |

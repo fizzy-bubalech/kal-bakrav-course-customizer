@@ -206,14 +206,37 @@ final class SourcePolicyTest extends TestCase
     }
 
     /**
-     * ASTCC-BUG-011: the activation notice must be dismissible and not permanent.
+     * ASTCC-BUG-011: the activation notice must be stateful, dismissible, and
+     * consumed so it never shows on every admin page forever.
      */
-    #[Group('known-bug')]
     public function test_activation_notice_is_stateful(): void
     {
-        $hits = $this->findMatches('/function\s+activation_notice\s*\([^)]*\)\s*\{(?:(?!get_option|get_transient).){0,400}?echo/s');
+        $hits = $this->findMatches('/function\s+activation_notice\s*\([^)]*\)\s*\{(?:(?!get_transient|get_option).){0,400}?echo/s');
 
         $this->assertSame([], $hits, 'Activation notice ignores stored state: ' . json_encode($hits, JSON_PRETTY_PRINT));
+
+        $path = dirname(__DIR__, 2) . '/src/course-customizer-php8.1.php';
+        $contents = (string) file_get_contents($path);
+        $body = $this->methodBody($contents, 'activation_notice');
+
+        $this->assertMatchesRegularExpression('/get_transient\s*\(/', $body);
+        $this->assertMatchesRegularExpression('/delete_transient\s*\(/', $body);
+        $this->assertMatchesRegularExpression(
+            '/register_activation_hook\s*\(__FILE__\s*,\s*\[\s*\$this\s*,\s*"queue_activation_notice"\s*,?\s*\]\s*\)/',
+            $contents
+        );
+        $this->assertMatchesRegularExpression('/set_transient\s*\(/', $this->methodBody($contents, 'queue_activation_notice'));
+    }
+
+    /**
+     * ASTCC-BUG-011: the course style guard must mark the style as enqueued.
+     */
+    public function test_course_style_guard_sets_enqueued_flag(): void
+    {
+        $path = dirname(__DIR__, 2) . '/src/course-customizer-php8.1.php';
+        $body = $this->methodBody((string) file_get_contents($path), 'course_page_style');
+
+        $this->assertMatchesRegularExpression('/\$style_enqueued\s*=\s*true\s*;/', $body);
     }
 
     /**
