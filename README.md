@@ -3,7 +3,7 @@
 ## Description
 
 Course Customizer is a WordPress plugin designed to enhance LearnDash courses with custom exercises, advanced quiz handling, and detailed result tracking. It provides both admin-side management tools and front-end enhancements for quizzes and course content.
-Version: 0.3.7
+Version: 0.4.0
 Author: AST
 
 ## Features
@@ -107,6 +107,27 @@ See `docs/tickets/README.md` for the format and `AGENTS.md` for agent convention
 
 
 ## Changelog
+
+### 0.4.0
+
+- Security: restricted expression evaluation to arithmetic, comparison, and exercise
+  variables. Function calls are rejected, including `int()` and `constant()`, and
+  expression result handling no longer exposes user data.
+- Security: quiz answers are validated and deduplicated on the server, and result
+  saving is idempotent across retakes.
+- Security: admin and front-end AJAX handlers now enforce explicit capability and nonce
+  checks.
+- Output: escaped admin and front-end rendering, neutralized formula-looking text in XLSX
+  exports, and protected report and archive filenames.
+- Database: schema changes and result indexes now use versioned migrations that are safe
+  to rerun.
+- Correctness: fixed latest-attempt ordering, TIME result formatting, inline exercise
+  editing, deleted-user labels, mixed quiz answer tracking, and report totals.
+- Testing and release: added PHPUnit, static analysis, Node, Python, fuzz, and Playwright
+  suites, production-parity CI, tag version guard, and archive verification. Replaced the
+  destructive `dev2main` recipe with a merge-based release.
+- Operations: staging now matches production PHP and MariaDB, uses the Memcached object
+  cache drop-in, and documents the release checklist.
 
 ### 0.3.7
 

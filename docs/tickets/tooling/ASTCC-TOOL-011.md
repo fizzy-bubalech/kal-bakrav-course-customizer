@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-TOOL-011"
 title: "Publish v0.4.0 through GitHub"
-status: "blocked"
+status: "in-progress"
 priority: "p1"
 type: "chore"
 area: "ci"
@@ -44,12 +44,12 @@ push branches or tags, and do not change remote state, until authentication succ
 
 ## Acceptance criteria
 
-- [ ] All staging closeout is complete: TOOL-002 `done` and the final RC checklist
+- [x] All staging closeout is complete: TOOL-002 `done` and the final RC checklist
       evidence recorded.
-- [ ] On `main`, the plugin header `Version`, `COURSE_CUSTOMIZER_VERSION`, and the
+- [x] On `main`, the plugin header `Version`, `COURSE_CUSTOMIZER_VERSION`, and the
       topmost `README.md` changelog section are bumped to `0.4.0`.
-- [ ] `dev` is merged into `main` with `git merge --no-ff dev`.
-- [ ] `python3 tests/release/check_version.py v0.4.0` passes on the bumped `main`
+- [x] `dev` is merged into `main` with `git merge --no-ff dev`.
+- [x] `python3 tests/release/check_version.py v0.4.0` passes on the bumped `main`
       sources, and the tag test guard passes.
 - [ ] The correct branch and tag are pushed.
 - [ ] The tag-triggered workflow is observed, and its release artifact is downloaded
@@ -72,3 +72,17 @@ version guard).
   the `dev` to `main` promotion and the branch/tag push cannot run. The user must
   authenticate before release work resumes. No token was requested, printed, or
   committed, and no tag was created or pushed in this checkout.
+- 2026-12-10: Reopened from `blocked` to `open`, then moved to `in-progress` for local
+  preparation only. Merged `dev` at `b8efb318` into `main` with `git merge --no-ff dev`;
+  merge commit is `bd41199f`, and `main` is 68 commits ahead of `origin/main`.
+- 2026-12-10: Bumped the plugin header `Version` and `COURSE_CUSTOMIZER_VERSION` to
+  `0.4.0`, updated the README template version, and added the topmost `### 0.4.0`
+  changelog section above `0.3.7`. Prior changelog entries are unchanged.
+- 2026-12-10: Local preflight passed on `main`: `tests/release/check_version.py v0.4.0`
+  (tag version guard accepted), PHPUnit `147 tests, 368 assertions`, Node 39/39, Python
+  36/36, PHPStan no errors, PHPCS clean, `php -l` clean on changed PHP files, and
+  `scripts/tickets.py roadmap --validate` OK.
+- 2026-12-10: Publication remains pending remote authentication and is not verified.
+  No tag was created, no branch or tag was pushed, and no publication API was called.
+  The ticket stays `in-progress` and must not be marked `done` until the tag workflow is
+  observed and its release artifact is downloaded and verified.
