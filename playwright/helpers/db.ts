@@ -89,4 +89,6 @@ export function resetQuizAttempts(userLogin: string): void {
   sql(`DELETE FROM ini_learndash_pro_quiz_statistic_ref WHERE user_id = ${userId}`);
   sql(`DELETE FROM ini_learndash_user_activity WHERE user_id = ${userId} AND activity_type IN ('quiz','lesson')`);
   sql(`DELETE FROM ini_usermeta WHERE user_id = ${userId} AND meta_key IN ('_sfwd-quizzes','_sfwd-course_progress')`);
+  // LearnDash reads progress through the object cache; stale entries keep the quiz locked.
+  wpCli(['cache', 'flush']);
 }

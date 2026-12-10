@@ -24,10 +24,14 @@ export const test = base.extend<{ consoleErrors: string[] }>({
 });
 
 /**
- * Fills every question on the quiz page, then clicks LearnDash's finish button.
+ * Completes the quiz the way a learner does.
  *
- * The plugin disables Back/Next/Check buttons, so the student answers all
- * questions in place and finishes once.
+ * Observed on the staging quiz (LearnDash 4.22, Elementor quiz widget):
+ * - all questions render at once inside .wpProQuiz_listItem
+ * - the only visible action is `input[name="checkSingle"]` (value "סיים מבדק")
+ * - it starts disabled, becomes enabled when every answer validates
+ * - the plugin adds `#confirmCheckbox`; pointer events stay disabled until it is
+ *   checked, so a real click is required rather than a synthetic dispatch
  */
 export async function completeQuiz(
   page: Page,
@@ -48,7 +52,7 @@ export async function completeQuiz(
       continue;
     }
 
-    const text = item.locator('input[type="text"], textarea').first();
+    const text = item.locator('textarea, input[type="text"]').first();
     if (await text.count()) {
       await text.fill(values.count);
       await text.dispatchEvent('input');
@@ -62,34 +66,16 @@ export async function completeQuiz(
     }
   }
 
-  // The plugin wraps quiz buttons with a tooltip overlay that intercepts
-  // pointer events, so dispatch the click directly instead of clicking.
-  const finishButton = page
-    .locator('button')
-    .filter({ hasText: /סיים|Finish/ })
-    .filter({ visible: true })
-    .first();
+  const finish = page.locator('input.wpProQuiz_button[name="checkSingle"]').first();
+  await expect(finish).toBeEnabled({ timeout: 20_000 });
 
-  if (await finishButton.count()) {
-    await finishButton.dispatchEvent('click');
-    return;
+  const checkbox = page.locator('#confirmCheckbox');
+  if (await checkbox.count()) {
+    await checkbox.check();
   }
 
-  const finishInput = page
-    .locator('input[type="button"][value*="Finish"], input[type="button"][value*="סיים"]')
-    .filter({ visible: true })
-    .last();
-
-  if (await finishInput.count()) {
-    await finishInput.dispatchEvent('click');
-    return;
-  }
-
-  const buttons = page.locator('.wpProQuiz_button').filter({ visible: true });
-  const count = await buttons.count();
-  if (count > 0) {
-    await buttons.nth(count - 1).click();
-  }
+  await expect(finish).toHaveCSS('pointer-events', 'auto', { timeout: 10_000 });
+  await finish.click({ timeout: 20_000 });
 }
 
 export async function openQuiz(page: Page): Promise<void> {

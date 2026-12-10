@@ -65,6 +65,29 @@ test.describe('student quiz flow', () => {
     expect(Number(latest?.result)).toBeGreaterThanOrEqual(60);
   });
 
+  test('invalid answer keeps submission locked and writes nothing', async ({ page }) => {
+    const exerciseId = process.env.E2E_COUNT_EXERCISE_ID;
+    const user = process.env.E2E_STUDENT_USER;
+    test.skip(!exerciseId || !user, 'E2E_COUNT_EXERCISE_ID / E2E_STUDENT_USER not set');
+
+    const before = countResults(user as string, exerciseId as string);
+
+    await openQuiz(page);
+
+    const first = page.locator('.wpProQuiz_listItem').first();
+    const text = first.locator('textarea, input[type="text"]').first();
+    await text.fill('0');
+    await text.dispatchEvent('input');
+    await text.dispatchEvent('keyup');
+    await page.waitForTimeout(1500);
+
+    const finish = page.locator('input.wpProQuiz_button[name="checkSingle"]').first();
+    await expect(finish).toBeDisabled();
+
+    await page.waitForTimeout(2000);
+    expect(countResults(user as string, exerciseId as string)).toBe(before);
+  });
+
   test('repeated attempt creates an additional row and the newest wins', async ({ page }) => {
     const exerciseId = process.env.E2E_COUNT_EXERCISE_ID;
     const user = process.env.E2E_STUDENT_USER;
