@@ -72,3 +72,15 @@ tickets-index:
 # Ticket counts by field
 tickets-stats:
     python3 scripts/tickets.py stats
+
+# Show the ordered ticket roadmap
+roadmap:
+    python3 scripts/tickets.py roadmap
+
+# Validate docs/tickets/roadmap.json
+roadmap-validate:
+    python3 scripts/tickets.py roadmap --validate
+
+# Show the next eligible ticket in roadmap order
+next:
+    python3 scripts/tickets.py next

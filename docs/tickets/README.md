@@ -52,9 +52,52 @@ python3 scripts/tickets.py set ASTCC-SEC-001 priority p1
 python3 scripts/tickets.py new "Fix the thing" --type bug --priority p2
 python3 scripts/tickets.py index
 python3 scripts/tickets.py stats
+python3 scripts/tickets.py roadmap
+python3 scripts/tickets.py roadmap --validate
+python3 scripts/tickets.py next
+python3 scripts/tickets.py next --json
 ```
 
-`list --json` is the machine-readable form if OpenCode needs structured output.
+`list --json`, `roadmap --json`, and `next --json` are the machine-readable forms if OpenCode needs structured output.
+
+## Roadmap
+
+`roadmap.json` is the explicit work queue. The list sort order and priority field do not choose the next ticket; the order in this file does.
+
+```json
+{
+  "schema_version": 1,
+  "order": [
+    {"id": "ASTCC-BUG-001", "depends_on": []},
+    {"id": "ASTCC-BUG-002", "depends_on": []},
+    {"id": "ASTCC-PERF-001", "depends_on": ["ASTCC-BUG-004"]}
+  ]
+}
+```
+
+Rules:
+
+- Include every active ticket ID exactly once.
+- Done and `wontfix` tickets may stay in the order for history, or be omitted.
+- Every ID must exist as a ticket. Deleted ticket IDs fail validation.
+- `depends_on` lists true prerequisites only. Ordering is the primary queue.
+- Dependencies must also appear in `order`.
+
+`roadmap` shows every ticket in config order with its status and eligibility:
+`next`, `ready`, `done`, `wontfix`, `blocked`, `needs-info`, or
+`deps-unmet: <ID> (<status>)`. `next` prints the first eligible `open` or
+`in-progress` ticket. It skips terminal tickets, `blocked`, `needs-info`, and
+tickets with dependencies that are not `done` or `wontfix`.
+
+Validation fails with a nonzero exit code for unknown IDs, duplicate IDs, active
+tickets missing from the config, dependencies outside the order, cycles, or an
+invalid schema. Run it in CI with `just roadmap-validate`.
+
+Python tooling tests live in `tests/python/`:
+
+```bash
+python3 -m unittest discover -s tests/python -v
+```
 
 ## Editing by hand
 
@@ -62,11 +105,12 @@ Edit the frontmatter or body directly. Keep `updated` current. Run `index` after
 
 ## Workflow
 
-1. Pick from `INDEX.md` or `tickets.py list --priority p0`.
-2. Mark `in-progress` when starting.
-3. Add dated notes under `## Work log`.
-4. Mark `done` only when the acceptance criteria are met.
-5. Regenerate `INDEX.md`.
+1. Run `python3 scripts/tickets.py next` (or `just next`) for the next eligible ticket.
+2. Add new ticket IDs to `docs/tickets/roadmap.json` in the intended order.
+3. Mark `in-progress` when starting.
+4. Add dated notes under `## Work log`.
+5. Mark `done` only when the acceptance criteria are met.
+6. Regenerate `INDEX.md` and run `roadmap --validate`.
 
 ## Relationship to `docs/tech-debt/`
 

@@ -28,6 +28,8 @@ jobs:
     needs: syntax
     steps:
       - uses: actions/checkout@v4
+      - name: Python ticket tooling tests
+        run: python3 -m unittest discover -s tests/python -v
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'

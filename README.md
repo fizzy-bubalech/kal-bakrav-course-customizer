@@ -79,6 +79,9 @@ just ticket ASTCC-SEC-001
 just start ASTCC-SEC-001
 just done ASTCC-SEC-001
 just tickets-index
+just roadmap
+just roadmap-validate
+just next
 ```
 
 Direct CLI:
@@ -87,6 +90,8 @@ Direct CLI:
 python3 scripts/tickets.py list
 python3 scripts/tickets.py show ASTCC-SEC-001
 python3 scripts/tickets.py list --json
+python3 scripts/tickets.py roadmap --validate
+python3 scripts/tickets.py next --json
 ```
 
 See `docs/tickets/README.md` for the format and `AGENTS.md` for agent conventions. The original analysis snapshot is in `docs/tech-debt/`.

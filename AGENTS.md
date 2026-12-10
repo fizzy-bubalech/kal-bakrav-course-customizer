@@ -76,6 +76,9 @@ just ticket ASTCC-SEC-001
 just start ASTCC-SEC-001
 just done ASTCC-SEC-001
 just tickets-index
+just roadmap
+just roadmap-validate
+just next
 ```
 
 Equivalent direct commands:
@@ -85,16 +88,25 @@ python3 scripts/tickets.py list --priority p0
 python3 scripts/tickets.py show ASTCC-SEC-001
 python3 scripts/tickets.py start ASTCC-SEC-001
 python3 scripts/tickets.py list --json
+python3 scripts/tickets.py roadmap
+python3 scripts/tickets.py roadmap --validate
+python3 scripts/tickets.py next --json
 ```
 
 Rules:
 
 - One ticket per file. Never renumber, rename, or delete a ticket.
+- `docs/tickets/roadmap.json` is the explicit work queue. Use `roadmap`/`next`;
+  never infer the next ticket from list sorting or priority alone.
+- Add every new active ticket ID to `roadmap.json` exactly once, in the intended order.
+- Use `depends_on` only for true prerequisites; ordering is the primary queue.
+- Run `roadmap --validate` after changing `roadmap.json`.
 - Set `status: "in-progress"` before starting work.
 - Keep `updated` current.
 - Add dated notes under `## Work log`; do not rewrite original evidence.
 - Mark `done` only when acceptance criteria are met.
 - Regenerate `INDEX.md` after bulk edits: `just tickets-index`.
+- Run `python3 -m unittest discover -s tests/python -v` after ticket tooling changes.
 - Read `docs/tickets/AGENTS.md` and `docs/tickets/README.md` before changing ticket format.
 
 ## Analysis snapshot

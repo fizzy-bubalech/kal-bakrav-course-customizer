@@ -50,6 +50,14 @@ TYPE_PREFIXES = {
     "chore": "TOOL",
 }
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n(.*)$", re.S)
+ROADMAP_SCHEMA_VERSION = 1
+ROADMAP_FILENAME = "roadmap.json"
+TERMINAL_STATUSES = {"done", "wontfix"}
+ELIGIBLE_STATUSES = {"open", "in-progress"}
+
+
+class RoadmapError(Exception):
+    """Invalid roadmap configuration or ineligible request."""
 
 
 class Ticket:
@@ -332,6 +340,229 @@ def cmd_new(args, root: Path):
     print(path)
 
 
+def _ticket_map(root: Path) -> dict[str, Ticket]:
+    return {ticket.id: ticket for ticket in iter_tickets(root)}
+
+
+def load_roadmap(root: Path, tickets: dict[str, Ticket] | None = None) -> dict:
+    """Load and validate docs/tickets/roadmap.json.
+
+    Validation is intentionally strict: unknown IDs, duplicates, active tickets
+    missing from the order, dependencies outside the order, and cycles all fail.
+    """
+    tickets = tickets if tickets is not None else _ticket_map(root)
+    path = root / ROADMAP_FILENAME
+    if not path.exists():
+        raise RoadmapError(f"missing roadmap config: {path}")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RoadmapError(f"cannot read roadmap config {path}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise RoadmapError(f"roadmap config must be a JSON object: {path}")
+    schema_version = raw.get("schema_version")
+    if schema_version != ROADMAP_SCHEMA_VERSION:
+        raise RoadmapError(
+            f"roadmap schema_version must be {ROADMAP_SCHEMA_VERSION}, got {schema_version!r}"
+        )
+    order = raw.get("order")
+    if not isinstance(order, list):
+        raise RoadmapError("roadmap order must be an array")
+
+    entries: list[dict] = []
+    positions: dict[str, int] = {}
+    for position, entry in enumerate(order, 1):
+        if not isinstance(entry, dict):
+            raise RoadmapError(f"roadmap order entry {position} must be an object")
+        ticket_id = entry.get("id")
+        if not isinstance(ticket_id, str) or not ticket_id.strip():
+            raise RoadmapError(f"roadmap order entry {position} has no valid id")
+        ticket_id = ticket_id.strip()
+        if ticket_id in positions:
+            raise RoadmapError(
+                f"duplicate ticket in roadmap order: {ticket_id} "
+                f"(positions {positions[ticket_id]} and {position})"
+            )
+        depends_on = entry.get("depends_on", [])
+        if depends_on is None:
+            depends_on = []
+        if not isinstance(depends_on, list) or any(
+            not isinstance(dep, str) or not dep.strip() for dep in depends_on
+        ):
+            raise RoadmapError(f"roadmap depends_on for {ticket_id} must be an array of ticket IDs")
+        positions[ticket_id] = position
+        entries.append({"id": ticket_id, "depends_on": [dep.strip() for dep in depends_on]})
+
+    unknown = [entry["id"] for entry in entries if entry["id"] not in tickets]
+    if unknown:
+        raise RoadmapError(f"roadmap references unknown ticket ID(s): {', '.join(unknown)}")
+
+    missing_active = sorted(
+        ticket.id
+        for ticket in tickets.values()
+        if ticket.meta.get("status") not in TERMINAL_STATUSES and ticket.id not in positions
+    )
+    if missing_active:
+        raise RoadmapError(f"active ticket(s) missing from roadmap: {', '.join(missing_active)}")
+
+    dependencies = {entry["id"]: entry["depends_on"] for entry in entries}
+    referenced = {dep for deps in dependencies.values() for dep in deps}
+    unknown_deps = sorted(dep for dep in referenced if dep not in tickets)
+    if unknown_deps:
+        raise RoadmapError(f"roadmap references unknown dependency ID(s): {', '.join(unknown_deps)}")
+    unordered_deps = sorted(dep for dep in referenced if dep not in positions)
+    if unordered_deps:
+        raise RoadmapError(
+            f"dependency not present in roadmap order: {', '.join(unordered_deps)}"
+        )
+
+    state: dict[str, int] = {}
+    stack: list[str] = []
+
+    def visit(ticket_id: str) -> None:
+        if state.get(ticket_id) == 2:
+            return
+        if state.get(ticket_id) == 1:
+            cycle_start = stack.index(ticket_id)
+            cycle = stack[cycle_start:] + [ticket_id]
+            raise RoadmapError(f"dependency cycle: {' -> '.join(cycle)}")
+        state[ticket_id] = 1
+        stack.append(ticket_id)
+        for dependency in dependencies[ticket_id]:
+            visit(dependency)
+        stack.pop()
+        state[ticket_id] = 2
+
+    for entry in entries:
+        visit(entry["id"])
+
+    return {"schema_version": schema_version, "order": entries}
+
+
+def build_roadmap(root: Path) -> tuple[dict, list[dict]]:
+    """Return the validated config and ordered roadmap rows."""
+    tickets = _ticket_map(root)
+    config = load_roadmap(root, tickets)
+    rows: list[dict] = []
+    next_ticket_id: str | None = None
+    for position, entry in enumerate(config["order"], 1):
+        ticket = tickets[entry["id"]]
+        status = ticket.meta.get("status", "")
+        unsatisfied = [
+            dependency
+            for dependency in entry["depends_on"]
+            if tickets[dependency].meta.get("status") not in TERMINAL_STATUSES
+        ]
+        eligible = status in ELIGIBLE_STATUSES and not unsatisfied
+        if status in TERMINAL_STATUSES:
+            eligibility = status
+        elif status == "blocked":
+            eligibility = "blocked"
+        elif status == "needs-info":
+            eligibility = "needs-info"
+        elif status not in ELIGIBLE_STATUSES:
+            eligibility = f"status:{status or 'unknown'}"
+        elif unsatisfied:
+            details = ", ".join(
+                f"{dependency} ({tickets[dependency].meta.get('status', 'unknown')})"
+                for dependency in unsatisfied
+            )
+            eligibility = f"deps-unmet: {details}"
+        elif next_ticket_id is None:
+            eligibility = "next"
+            next_ticket_id = ticket.id
+        else:
+            eligibility = "ready"
+        row = {
+            **ticket.as_dict(),
+            "order": position,
+            "depends_on": entry["depends_on"],
+            "unsatisfied_dependencies": unsatisfied,
+            "eligible": eligible,
+            "eligibility": eligibility,
+        }
+        rows.append(row)
+    return config, rows
+
+
+def cmd_roadmap(args, root: Path):
+    try:
+        config, rows = build_roadmap(root)
+    except RoadmapError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    if args.validate:
+        if args.json:
+            print(json.dumps({"ok": True, "schema_version": config["schema_version"], "tickets": len(rows)}))
+        else:
+            print(f"roadmap OK: {len(rows)} ticket(s), schema_version={config['schema_version']}")
+        return
+    next_ticket = next((row for row in rows if row["eligibility"] == "next"), None)
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "schema_version": config["schema_version"],
+                    "next": next_ticket["id"] if next_ticket else None,
+                    "tickets": rows,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+        return
+    headers = ["ORDER", "ELIGIBILITY", "STATUS", "P", "ID", "TITLE"]
+    table = [
+        [
+            str(row["order"]),
+            row["eligibility"],
+            row["status"],
+            row["priority"],
+            row["id"],
+            row["title"],
+        ]
+        for row in rows
+    ]
+    widths = [max(len(str(row[i])) for row in [headers, *table]) for i in range(len(headers))]
+    fmt = "  ".join(f"{{:{w}}}" for w in widths)
+    print(fmt.format(*headers))
+    print(fmt.format(*["-" * width for width in widths]))
+    for row in table:
+        print(fmt.format(*row))
+    print(f"\nnext: {next_ticket['id'] if next_ticket else 'none eligible'}")
+
+
+def cmd_next(args, root: Path):
+    try:
+        config, rows = build_roadmap(root)
+    except RoadmapError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    row = next((item for item in rows if item["eligibility"] == "next"), None)
+    if row is None:
+        raise SystemExit("error: no eligible ticket in roadmap")
+    start_command = f"python3 scripts/tickets.py start {row['id']}"
+    show_command = f"python3 scripts/tickets.py show {row['id']}"
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "schema_version": config["schema_version"],
+                    "ticket": row,
+                    "start": start_command,
+                    "show": show_command,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+        return
+    print(row["id"])
+    print(f"priority: {row['priority']}")
+    print(f"title: {row['title']}")
+    print(f"path: {row['path']}")
+    print(f"start: {start_command}")
+    print(f"show: {show_command}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Local Markdown ticket CLI")
     parser.add_argument("--root", type=Path, default=ROOT, help=f"ticket root (default: {ROOT})")
@@ -372,6 +603,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("index", help="regenerate INDEX.md")
     p.set_defaults(func=cmd_index)
+
+    p = sub.add_parser("roadmap", help="show the declarative ticket roadmap")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--validate", action="store_true", help="validate roadmap.json and exit")
+    p.set_defaults(func=cmd_roadmap)
+
+    p = sub.add_parser("next", help="show the first eligible ticket in roadmap order")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_next)
 
     p = sub.add_parser("new", help="create a new ticket")
     p.add_argument("title")
