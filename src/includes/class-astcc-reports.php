@@ -47,11 +47,7 @@ class ASTCC_Reports
           if ( empty( $unique_user_ids_from_result ) ) {
             wp_die( 'No results found for the selected exercises.' );
           }
-          $users = get_users([
-            'include' => $unique_user_ids_from_result,
-            'fields'  => ['ID', 'display_name'] 
-          ]);
-          $names_by_id = array_column($users, 'display_name', 'ID');
+          $names_by_id = $this->get_report_user_names($unique_user_ids_from_result);
           // Add headers
           $sheet->setCellValue( 'A1', '' );
           // $sheet->setCellValue('B1', 'Other Data'); // etc.
@@ -102,6 +98,27 @@ class ASTCC_Reports
           // This is crucial to prevent WordPress from adding any HTML footer
           exit;
       }
+
+  public function get_report_user_names(array $user_ids): array
+  {
+      $user_ids = array_values(array_unique(array_map('intval', $user_ids)));
+      if ($user_ids === []) {
+          return [];
+      }
+
+      $users = get_users([
+          'include' => $user_ids,
+          'fields' => ['ID', 'display_name'],
+      ]);
+      $names_by_id = array_column($users, 'display_name', 'ID');
+      foreach ($user_ids as $user_id) {
+          if (!isset($names_by_id[$user_id])) {
+              $names_by_id[$user_id] = 'user deleted';
+          }
+      }
+
+      return $names_by_id;
+  }
 
   public function write_text_cell(Worksheet $sheet, string $coordinate, mixed $value): void
   {

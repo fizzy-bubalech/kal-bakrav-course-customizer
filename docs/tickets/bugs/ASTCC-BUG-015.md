@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-BUG-015"
 title: "Handle deleted users in report exports"
-status: "open"
+status: "done"
 priority: "p1"
 type: "bug"
 area: "backend"
@@ -31,3 +31,10 @@ an invalid cell coordinate and a server error instead of an export.
 ### 2026-12-10
 
 - Registered the previously undocumented finding from the Playwright test.
+- Added one user-name mapping path that fills missing WordPress users with `user deleted`
+  before worksheet row coordinates are assigned.
+- Unit coverage proves a mixed existing/deleted user map. A ddev integration fixture inserts
+  an isolated orphan result with foreign-key checks restored in `finally`, writes a text-safe
+  workbook cell, and cleans up its result and exercise.
+- Real PHP 8.3.37 integration passed: 16 tests, 68 assertions.
+- Replaced the unsafe unseeded Playwright `fixme` plan with this isolated integration fixture.

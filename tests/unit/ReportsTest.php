@@ -14,11 +14,29 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 final class ReportsTest extends TestCase
 {
+    private function reports(): ASTCC_Reports
+    {
+        Functions\when('add_action')->justReturn(null);
+
+        return new ASTCC_Reports(Mockery::mock(ASTCC_Database_Manager::class));
+    }
+
+    /** @see ASTCC-BUG-015 */
+    public function test_deleted_users_receive_a_report_label(): void
+    {
+        Functions\when('get_users')->alias(static fn(array $args): array => [
+            (object) ['ID' => 7, 'display_name' => 'Existing learner'],
+        ]);
+
+        $names = $this->reports()->get_report_user_names([7, 999, 7]);
+
+        $this->assertSame([7 => 'Existing learner', 999 => 'user deleted'], $names);
+    }
+
     /** @see ASTCC-SEC-003 */
     public function test_untrusted_cells_are_explicit_strings_not_formulas(): void
     {
-        Functions\when('add_action')->justReturn(null);
-        $reports = new ASTCC_Reports(Mockery::mock(ASTCC_Database_Manager::class));
+        $reports = $this->reports();
         $sheet = (new Spreadsheet())->getActiveSheet();
         $payloads = [
             '=1+1',
