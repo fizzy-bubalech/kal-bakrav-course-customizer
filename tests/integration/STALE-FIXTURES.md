@@ -32,5 +32,22 @@ JOIN ini_exercises e ON e.exercise_id = r.exercise_id
 WHERE e.exercise_name LIKE 'fixture\_%';
 ```
 
-The worktree had no Docker access when this ticket ran, so the audit was not executed
-against staging. The main session owns any inspection and deletion.
+The worktree that opened this ticket had no Docker access, so the audit could not run
+there. The primary checkout later ran the audit against staging and deleted the confirmed
+test rows.
+
+## Deletion record (2026-12-10)
+
+Deletion was done only after explicit user approval. The cleanup recovered exactly six
+stale `fixture_%` exercises:
+
+- `31`, `34`, `37`, `40`, `43`, `46`
+
+Each ID and its related `ini_results` rows were removed. A post-delete audit reports:
+
+- stale fixture exercises: `0`
+- total exercises intact: `15`
+- total result rows intact: `3593`
+
+No non-fixture exercise or result row was deleted. Do not rerun the deletion without a
+fresh read-only audit.

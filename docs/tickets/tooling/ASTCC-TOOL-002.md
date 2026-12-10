@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-TOOL-002"
 title: "Add CI gates, tests, linting, and dependency requirements"
-status: "in-progress"
+status: "done"
 priority: "p1"
 type: "chore"
 area: "ci"
@@ -209,3 +209,36 @@ Mobile initialization race:
   the mobile two-attempt case twice for flake confirmation, then the full E2E suite.
 
 This ticket is left `in-progress` until those real staging checks pass.
+
+### 2026-12-10: final staging verification and closeout
+
+Staging checks passed in the primary checkout. The earlier `in-progress` hold is closed.
+
+- Integration suite: 66 tests, 433 assertions, on PHP 8.3.37 with
+  `failOnWarning`, `failOnNotice`, and `failOnDeprecation` all true. Required
+  `e2e_student` and `e2e_admin` fixtures were present.
+- Full Playwright suite: 17 passed, 7 intentional skips. The skips are the optional
+  results-table path and the orphan `fixme`. Every desktop and mobile functional case
+  passed. The mobile two-attempt case passed twice in a row, which verifies the
+  initialization-race fix rather than hiding it.
+- `just test` passed, and the known-bug contract reported its 2 expected failures,
+  matching SEC-007 and BUG-013.
+- Release artifact was built with the exact documented `rsync`/zip workflow. Both
+  first-party nested assets were present: `js/vendor/chart.js` and
+  `admin/vendor/dual-listbox`. The ZIP and embedded XLSX passed signature and entry
+  verification.
+- Staging activation smoke restored and confirmed the original
+  `course-customizer-php8.1` plugin as active afterward. No `astcc-release-smoke`
+  artifact remains.
+- Stale `fixture_ret` rows were deleted only after explicit user approval. Cleanup
+  recovered exactly these six exercise IDs: 31, 34, 37, 40, 43, 46. Post-delete audit
+  shows zero stale fixtures, with 15 exercises and 3593 result rows intact.
+  `tests/integration/STALE-FIXTURES.md` now records the actual deletion instead of a
+  pending audit.
+- The Standard version guard target `v0.4.0` was not bumped. No tag was created or
+  pushed. No remote GitHub test run was claimed: an optional self-hosted runner is
+  absent, and the local/staging results above are the evidence.
+- Final RC checklist is documented in `tests/README.md`. `INDEX.md` and
+  `roadmap --validate` are regenerated and green for this closeout.
+
+Acceptance criteria are met. Marked `done`.
