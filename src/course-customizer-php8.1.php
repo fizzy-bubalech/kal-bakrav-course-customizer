@@ -124,6 +124,11 @@ class Course_Customizer
             "enqueue_course_page_script",
         ]);
         add_action('wp_enqueue_scripts', [$this, 'course_page_style']);
+        add_action(
+            "template_redirect",
+            [$this->shortcode_manager, "enforce_required_quiz_access"],
+            1
+        );
         add_action("wp_ajax_ajax_validate_quiz_answers", [
             $this,
             "ajax_validate_quiz_answers",
