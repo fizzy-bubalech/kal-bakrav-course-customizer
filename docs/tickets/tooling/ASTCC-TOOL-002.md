@@ -164,4 +164,16 @@ Merge-resolution regression:
   that enumerates the required db/quiz helpers, requires `assertNoRowsLeft()` to exist,
   and requires it before `resetQuizAttempts()`. No runtime behavior changed.
 
+Real-probe flush return correction:
+
+- Direct probe still reported a false negative on staging: the uPress
+  `WP_Object_Cache::flush()` combines `Memcache::flush()` results with `$ret &= ...`
+  and returns integer `1` on success, not boolean `true`.
+- `tests/fixtures/object-cache-probe.php` now uses `if (!wp_cache_flush())`, so uPress
+  integer `1` passes while `false` still fails. `wp_using_ext_object_cache()` remains
+  required, and the cross-process set/get/flush/get proof is unchanged. Raw
+  `Memcache::flush()` and the real drop-in path were confirmed true during review.
+- Added a source assertion accepting uPress integer success and rejecting the old strict
+  identity check. The staging reset failures were false negatives, not product failures.
+
 This ticket is left `in-progress` until those real staging checks pass.

@@ -66,7 +66,11 @@ switch ($action) {
         break;
 
     case 'flush':
-        if (wp_cache_flush() !== true) {
+        // uPress WP_Object_Cache::flush() combines Memcache::flush() results with
+        // `$ret &= ...`, so real success is integer 1. Accept any truthy result;
+        // false still fails, and wp_using_ext_object_cache() above prevents a
+        // default-backend false positive.
+        if (!wp_cache_flush()) {
             fwrite(STDERR, "[e2e] External object-cache flush failed.\n");
             exit(6);
         }

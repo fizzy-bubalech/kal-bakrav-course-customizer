@@ -193,7 +193,9 @@ final class ReleaseScriptsTest extends TestCase
         $this->assertNotFalse($wpLoad);
         $this->assertLessThan($wpLoad, $argvClear, 'argv must be cleared before wp-load.php');
         $this->assertStringContainsString('wp_using_ext_object_cache()', $probe);
-        $this->assertStringContainsString('wp_cache_flush()', $probe);
+        $this->assertStringContainsString('if (!wp_cache_flush())', $probe);
+        $this->assertStringNotContainsString('wp_cache_flush() !== true', $probe);
+        $this->assertStringContainsString('uPress WP_Object_Cache::flush()', $probe);
 
         $db = (string) file_get_contents($this->root() . '/playwright/helpers/db.ts');
         $this->assertStringContainsString("'ddev',\n    'exec',", $db);
