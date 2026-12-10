@@ -739,10 +739,9 @@ async function init() {
     //console.log("Question exercies properties", CourseCustomizer.questionsExerciseProperties);
 
     if (!hasTrackedQuestions(questionProperties)) {
-      console.warn("No tracked quiz questions found; custom handling disabled.");
-      showInitializationError(
-        "Custom answer tracking is unavailable for this quiz.",
-      );
+      // An ordinary quiz has no tracked questions by design. Leave native
+      // LearnDash behaviour intact and do not show an error for it.
+      console.info("No tracked quiz questions found; custom handling disabled.");
       return;
     }
     // Disable navigation buttons only after tracking is known to be available.

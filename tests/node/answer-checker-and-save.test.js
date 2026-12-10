@@ -235,7 +235,7 @@ test("missing tracked properties never enable submission or keep stale data", ()
   assert.equal(context.areAllTrackedQuestionsRight(), false);
 });
 
-test("empty property response shows an error without disabling native navigation", async () => {
+test("ordinary quiz disables custom handling without an error", async () => {
   const quizContent = createElement("div");
   quizContent.getAttribute = (name) =>
     name === "data-quiz-meta"
@@ -278,7 +278,36 @@ test("empty property response shows an error without disabling native navigation
   assert.equal(buttons.back.disabled, false);
   assert.equal(buttons.next.disabled, false);
   assert.equal(buttons.checkSingle.disabled, false);
+  assert.equal(quizContent.children.length, 0);
+});
+
+test("failed property request shows a custom tracking error", async () => {
+  const quizContent = createElement("div");
+  quizContent.getAttribute = (name) =>
+    name === "data-quiz-meta"
+      ? JSON.stringify({ quiz_post_id: 99 })
+      : null;
+
+  const { context } = loadAnswerChecker({
+    document: {
+      querySelector(selector) {
+        return selector === ".wpProQuiz_content" ? quizContent : null;
+      },
+    },
+    fetch: async () => {
+      throw new Error("network down");
+    },
+  });
+  context.myAjax = { ajaxurl: "/ajax", nonce: "nonce" };
+
+  await assert.rejects(() => context.init());
+
+  assert.equal(context.CourseCustomizer.initialized, false);
   assert.equal(quizContent.children[0]?.id, "courseCustomizerError");
+  assert.equal(
+    quizContent.children[0]?.textContent,
+    "Custom answer tracking failed to initialize.",
+  );
 });
 
 test("TIME validation allows durations above 24 hours within exercise bounds", () => {
