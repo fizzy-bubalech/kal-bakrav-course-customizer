@@ -26,10 +26,6 @@ class ASTCC_Data_Visualization
             $this,
             "get_user_filtered_results",
         ]);
-        add_action("wp_ajax_nopriv_get_user_filtered_results", [
-            $this,
-            "get_user_filtered_results",
-        ]);
     }
 
     /**

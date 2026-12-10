@@ -124,7 +124,6 @@ final class SourcePolicyTest extends TestCase
     /**
      * ASTCC-SEC-005: no logged-out AJAX surface.
      */
-    #[Group('known-bug')]
     public function test_no_nopriv_ajax_handlers(): void
     {
         $hits = $this->findMatches('/wp_ajax_nopriv_/');

@@ -344,6 +344,10 @@ class ASTCC_Admin
     {
         check_ajax_referer("course_customizer_results_nonce", "nonce");
 
+        if (!current_user_can("manage_options")) {
+            wp_send_json_error(["message" => "Unauthorized"], 403);
+        }
+
         $user_id = isset($_GET["user_id"]) ? intval($_GET["user_id"]) : null;
         $exercise_id = isset($_GET["exercise_id"])
             ? intval($_GET["exercise_id"])
@@ -381,8 +385,7 @@ class ASTCC_Admin
         check_ajax_referer("course_customizer_results_nonce", "nonce");
 
         if (!current_user_can("manage_options")) {
-            wp_send_json_error("Unauthorized user");
-            return;
+            wp_send_json_error(["message" => "Unauthorized"], 403);
         }
 
         $result_id = isset($_POST["result_id"])

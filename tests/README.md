@@ -29,6 +29,23 @@ npm install
 npx playwright install chromium
 ```
 
+## AJAX permission policy
+
+Every AJAX handler checks capability on each invocation. The nonce proves request
+intent; it is not authorization.
+
+- Student quiz endpoints (`ajax_validate_quiz_answers`, `save_quiz_results`,
+  `get_db_variables`, `get_questions_is_time`,
+  `get_questions_exercise_properties`) require `read`. `save_quiz_results` also
+  keeps the ASTCC-SEC-002 quiz entitlement and LearnDash progression checks.
+- Admin filtered-results and delete-result endpoints require `manage_options`.
+  Denial returns HTTP 403 with
+  `{"success":false,"data":{"message":"Unauthorized"}}` and no result rows.
+- Admin inline edit keeps its existing `manage_options` check.
+- No `wp_ajax_nopriv_*` handler is registered. The public user-results shortcode
+  still renders only for a logged-in user because its AJAX handler rejects a
+  logged-out request at runtime.
+
 ## Destructive-test safety
 
 Integration, fixture, snapshot, and Playwright database helpers mutate a real WordPress site.
