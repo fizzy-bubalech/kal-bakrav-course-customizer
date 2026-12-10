@@ -78,6 +78,14 @@ class VersionGuardTestCase(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn(f"tag v{version} matches plugin {version}", result.stdout)
 
+    def test_0_3_7_fixture_passes(self) -> None:
+        self.write_fixture("0.3.7")
+
+        result = self.run_guard("v0.3.7")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("tag v0.3.7 matches plugin 0.3.7", result.stdout)
+
     def test_0_4_0_fixture_passes(self) -> None:
         self.write_fixture("0.4.0")
 
@@ -85,6 +93,35 @@ class VersionGuardTestCase(unittest.TestCase):
 
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("tag v0.4.0 matches plugin 0.4.0", result.stdout)
+
+    def test_release_candidate_fixture_passes(self) -> None:
+        self.write_fixture("0.4.1-rc1")
+
+        result = self.run_guard("v0.4.1-rc1")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("tag v0.4.1-rc1 matches plugin 0.4.1-rc1", result.stdout)
+
+    def test_release_candidate_zero_fixture_passes(self) -> None:
+        self.write_fixture("1.2.3-rc0")
+
+        result = self.run_guard("v1.2.3-rc0")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("tag v1.2.3-rc0 matches plugin 1.2.3-rc0", result.stdout)
+
+    def test_tag_only_accepts_stable_and_release_candidate(self) -> None:
+        for tag, version in (("v0.4.1", "0.4.1"), ("v0.4.1-rc1", "0.4.1-rc1")):
+            with self.subTest(tag=tag):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), tag, "--tag-only"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn(f"tag {tag} is a valid release tag", result.stdout)
+                self.assertEqual(version, tag.removeprefix("v"))
 
     def test_tag_version_mismatch_fails(self) -> None:
         self.write_fixture("0.4.0")
@@ -114,6 +151,21 @@ class VersionGuardTestCase(unittest.TestCase):
             "topmost README changelog section is '0.3.7'",
         )
 
+    def test_release_candidate_metadata_must_match_exactly(self) -> None:
+        self.write_fixture("0.4.1")
+
+        self.assert_guard_fails("v0.4.1-rc1", "plugin header Version is '0.4.1'")
+        self.write_fixture(plugin=plugin_source(version="0.4.1-rc1", constant="0.4.1"))
+        self.assert_guard_fails(
+            "v0.4.1-rc1",
+            "COURSE_CUSTOMIZER_VERSION is '0.4.1'",
+        )
+        self.write_fixture(readme=readme_source("0.4.1"))
+        self.assert_guard_fails(
+            "v0.4.1-rc1",
+            "topmost README changelog section is '0.4.1'",
+        )
+
     def test_missing_readme_changelog_fails(self) -> None:
         self.write_fixture(readme="# Course Customizer\n\nNo changelog.\n")
 
@@ -127,7 +179,14 @@ class VersionGuardTestCase(unittest.TestCase):
             "V0.4.0",
             "v0.4",
             "v0.4.0.0",
-            "v0.4.0-rc1",
+            "v0.4.0-rc",
+            "v0.4.0-RC1",
+            "v0.4.0-rc.1",
+            "v0.4.0-rc01",
+            "v0.4.0-rc1x",
+            "v0.4.0-beta1",
+            "v0.4.0-candidate",
+            "v0.4.0-rc1+build.1",
             "v0.4.0+build.1",
             "v00.4.0",
             "v01.4.0",

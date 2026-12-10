@@ -15,6 +15,27 @@ down:
 restart:
     ddev restart
 
+# Sync the current checkout's src/ into the local ddev staging plugin copy
+sync:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repo="{{justfile_directory()}}"
+    dest="$HOME/Projects/kalbakrav.co.il/public_html/wp-content/plugins/course-customizer-php8.1"
+    if [[ -L "$dest" ]]; then
+        echo "Refusing: $dest is a symlink. Remove it first: rm $dest" >&2
+        exit 1
+    fi
+    branch="$(git -C "$repo" branch --show-current)"
+    if [[ "$branch" != "dev" ]]; then
+        echo "Warning: current branch is '$branch', not 'dev'." >&2
+    fi
+    if [[ -d "$dest" ]]; then
+        rsync -a --delete "$repo/src/" "$dest/"
+    else
+        cp -a "$repo/src" "$dest"
+    fi
+    echo "Synced $branch src/ to $dest"
+
 # Promote dev to main. Bump the version and tag before running this.
 release:
   git fetch --all
@@ -24,6 +45,14 @@ release:
   git checkout dev
   git merge main
   git push origin dev
+
+# Graduate a stable release or release candidate. Dry-run unless --push is passed.
+graduate target *flags:
+    bash workflow-scripts/graduate-release.sh {{target}} {{flags}}
+
+# Alias for release-candidate graduation. Still a dry run unless --push is passed.
+rc-graduate target *flags:
+    bash workflow-scripts/graduate-release.sh {{target}} {{flags}}
 
 # List all tickets
 tickets:

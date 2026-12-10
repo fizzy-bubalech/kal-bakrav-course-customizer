@@ -49,6 +49,7 @@ final class ReleaseScriptsTest extends TestCase
             'tests/release/activation-smoke.sh',
             'tests/release/verify-archive.sh',
             'tests/scripts/run-known-bugs.sh',
+            'workflow-scripts/graduate-release.sh',
         ];
 
         foreach ($scripts as $script) {
@@ -126,6 +127,33 @@ final class ReleaseScriptsTest extends TestCase
         $this->assertStringContainsString('cleanup failed; inspect original plugin state manually', $script);
         $this->assertStringContainsString('exit_status=$cleanup_status', $script);
         $this->assertMatchesRegularExpression('/exit "\\$exit_status"/', $script);
+    }
+
+    public function test_graduate_release_script_keeps_safe_lifecycle(): void
+    {
+        $script = (string) file_get_contents($this->root() . '/workflow-scripts/graduate-release.sh');
+
+        $this->assertStringContainsString('MODE="dry-run"', $script);
+        $this->assertStringContainsString('--prepare-only', $script);
+        $this->assertStringContainsString('--push', $script);
+        $this->assertStringContainsString('--tag-only', $script);
+        $this->assertStringContainsString('git merge --no-ff dev', $script);
+        $this->assertStringContainsString('git merge --ff-only main', $script);
+        $this->assertStringContainsString('git push "$REMOTE" main', $script);
+        $this->assertStringContainsString('git push "$REMOTE" "$TARGET"', $script);
+        $this->assertStringContainsString('just test-integration', $script);
+        $this->assertStringContainsString('just test-e2e', $script);
+        $this->assertStringContainsString('just sync', $script);
+        $this->assertStringContainsString('ASTCC_ALLOW_DESTRUCTIVE_TESTS=1', $script);
+        $this->assertStringContainsString('WP_ENVIRONMENT_TYPE=staging', $script);
+        $this->assertStringContainsString('tests/release/verify-archive.sh', $script);
+        $this->assertStringContainsString('tests/release/activation-smoke.sh', $script);
+        $this->assertStringContainsString("--exclude='/vendor/'", $script);
+        $this->assertStringNotContainsString('dev2main', $script);
+        $this->assertStringNotContainsString('git reset', $script);
+        $this->assertStringNotContainsString('git stash', $script);
+        $this->assertStringNotContainsString('gh release', $script);
+        $this->assertStringNotContainsString('docker ', $script);
     }
 
     public function test_e2e_job_is_serialized_after_integration(): void

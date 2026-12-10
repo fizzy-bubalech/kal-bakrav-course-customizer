@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Guard a release tag against the plugin source version.
 
-The tag must be lowercase exact SemVer with a ``v`` prefix. It must match all
-of these version sources in the checkout:
+The tag must be lowercase SemVer with a ``v`` prefix: ``vX.Y.Z`` for a stable
+release or ``vX.Y.Z-rcN`` for release candidate ``N``. It must match all of these
+version sources in the checkout:
 
 * the ``Version:`` plugin header;
 * the ``COURSE_CUSTOMIZER_VERSION`` constant;
@@ -10,7 +11,7 @@ of these version sources in the checkout:
 
 The plugin header must also name the plugin ``Course Customizer``.
 
-Usage: tests/release/check_version.py <tag> [--root PATH]
+Usage: tests/release/check_version.py <tag> [--root PATH] [--tag-only]
 """
 
 from __future__ import annotations
@@ -23,7 +24,13 @@ from pathlib import Path
 PLUGIN_NAME = "Course Customizer"
 PLUGIN_FILE = Path("src/course-customizer-php8.1.php")
 README_FILE = Path("README.md")
-TAG_PATTERN = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+TAG_PATTERN = re.compile(
+    r"^v"
+    r"(?P<major>0|[1-9]\d*)\."
+    r"(?P<minor>0|[1-9]\d*)\."
+    r"(?P<patch>0|[1-9]\d*)"
+    r"(?:-rc(?P<rc>0|[1-9]\d*))?$"
+)
 
 
 class VersionGuardError(Exception):
@@ -41,9 +48,14 @@ def tag_version(tag: str) -> str:
     match = TAG_PATTERN.fullmatch(tag)
     if match is None:
         raise VersionGuardError(
-            f"tag {tag!r} is not lowercase exact SemVer; expected v<MAJOR.MINOR.PATCH>"
+            f"tag {tag!r} is not lowercase exact SemVer; expected "
+            "v<MAJOR.MINOR.PATCH> or v<MAJOR.MINOR.PATCH>-rc<N>"
         )
-    return ".".join(match.groups())
+    base = ".".join(
+        match.group(name) for name in ("major", "minor", "patch")
+    )
+    rc = match.group("rc")
+    return f"{base}-rc{rc}" if rc is not None else base
 
 
 def plugin_header_value(source: str, field: str) -> str | None:
@@ -116,17 +128,26 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Check that a release tag matches the plugin source version."
     )
-    parser.add_argument("tag", help="release tag, for example v0.4.0")
+    parser.add_argument("tag", help="release tag, for example v0.4.0 or v0.4.1-rc1")
     parser.add_argument(
         "--root",
         type=Path,
         default=Path(__file__).resolve().parents[2],
         help="repository root to inspect (default: this checkout)",
     )
+    parser.add_argument(
+        "--tag-only",
+        action="store_true",
+        help="validate only the tag syntax, without reading the checkout",
+    )
     args = parser.parse_args(argv)
 
     try:
-        version = check(args.root, args.tag)
+        version = tag_version(args.tag)
+        if args.tag_only:
+            print(f"[release-version] tag {args.tag} is a valid release tag.")
+            return 0
+        check(args.root, args.tag)
     except VersionGuardError as error:
         for line in str(error).splitlines():
             print(f"[release-version] error: {line}", file=sys.stderr)
