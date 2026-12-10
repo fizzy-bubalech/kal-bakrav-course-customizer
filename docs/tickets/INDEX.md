@@ -73,5 +73,5 @@ Total: 47
 | [ASTCC-TOOL-008](tooling/ASTCC-TOOL-008.md) | p1 | chore | ci | done | Add declarative ticket roadmap and next command |
 | [ASTCC-TOOL-009](tooling/ASTCC-TOOL-009.md) | p1 | chore | ci | done | Separate release candidate from next-release roadmap |
 | [ASTCC-TOOL-010](tooling/ASTCC-TOOL-010.md) | p1 | chore | ci | done | Guard release tag against plugin version |
-| [ASTCC-TOOL-011](tooling/ASTCC-TOOL-011.md) | p1 | chore | ci | blocked | Publish v0.4.0 through GitHub |
+| [ASTCC-TOOL-011](tooling/ASTCC-TOOL-011.md) | p1 | chore | ci | done | Publish v0.4.0 through GitHub |
 | [ASTCC-TOOL-003](tooling/ASTCC-TOOL-003.md) | p2 | chore | docs | open | Clean up docs, justfile, and pinned CDN dependencies |

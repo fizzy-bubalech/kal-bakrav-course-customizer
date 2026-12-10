@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-TOOL-011"
 title: "Publish v0.4.0 through GitHub"
-status: "in-progress"
+status: "done"
 priority: "p1"
 type: "chore"
 area: "ci"
@@ -11,15 +11,15 @@ updated: "2026-12-10"
 ---
 ## Summary
 
-The release candidate is verified on staging, but `v0.4.0` is not published. The tag
-guard, the release workflow, and the final RC checklist exist. The remaining work is the
-release promotion, the version bump on `main`, the `v0.4.0` tag, the branch/tag push,
-and observation of the workflow and its artifact.
+The release candidate was verified on staging, then published. `v0.4.0` is now public:
+`main` and `dev` both point at `281db001`, the annotated tag is pushed, the tag workflow
+passed, and the release asset was downloaded and verified. Production deployment was not
+performed and was not requested; the owner installs the ZIP manually.
 
 ## Evidence
 
-- `src/course-customizer-php8.1.php:6` and `:14` still declare `0.3.7`.
-- `README.md:109-111` still starts the changelog at `0.3.7`.
+- `src/course-customizer-php8.1.php:6` and `:14` declare `0.4.0`; `README.md:111`
+  starts the changelog at `0.4.0`.
 - `.github/workflows/release.yml` runs the version guard and the test preflight, then
   builds and verifies the artifact. It publishes only for a pushed `v*` tag.
 - `tests/release/check_version.py` accepts `v0.4.0` only after the source bump.
@@ -29,18 +29,15 @@ and observation of the workflow and its artifact.
 
 ## Impact
 
-No release is available to install through Plugins -> Add New -> Upload Plugin. The
-staging-verified candidate cannot become the production artifact until the tag is
-published.
+The release is available to install through Plugins -> Add New -> Upload Plugin. The
+staging-verified candidate became the production artifact when the tag workflow
+published it.
 
 ## Blocker
 
-The release cannot proceed until the user authenticates GitHub CLI in the primary
-checkout. `gh auth status` currently reports that no account is logged in. This is an
-authentication blocker, not an assumption that CI is available.
-
-Do not request, print, or commit a token. The user owns the authentication step. Do not
-push branches or tags, and do not change remote state, until authentication succeeds.
+Resolved on 2026-12-10. `gh auth status` now reports a logged-in account with `repo`
+and `workflow` scopes, so branch and tag pushes and the publication API work. The token
+was never requested, printed, or committed. No token appears in this ticket.
 
 ## Acceptance criteria
 
@@ -51,10 +48,11 @@ push branches or tags, and do not change remote state, until authentication succ
 - [x] `dev` is merged into `main` with `git merge --no-ff dev`.
 - [x] `python3 tests/release/check_version.py v0.4.0` passes on the bumped `main`
       sources, and the tag test guard passes.
-- [ ] The correct branch and tag are pushed.
-- [ ] The tag-triggered workflow is observed, and its release artifact is downloaded
+- [x] The correct branch and tag are pushed.
+- [x] The tag-triggered workflow is observed, and its release artifact is downloaded
       and verified.
-- [ ] No deployment to production happens unless the user separately asks for it.
+- [x] No deployment to production happens unless the user separately asks for it.
+      Production deployment was not performed and was not requested.
 
 ## Notes
 
@@ -86,3 +84,32 @@ version guard).
   No tag was created, no branch or tag was pushed, and no publication API was called.
   The ticket stays `in-progress` and must not be marked `done` until the tag workflow is
   observed and its release artifact is downloaded and verified.
+- 2026-12-10: Authentication resolved. `gh auth status` reports account
+  `fizzy-bubalech` active with `repo` and `workflow` scopes; the HTTPS remote change was
+  repo-local only and git plus API authentication both work. No token was requested,
+  printed, or committed.
+- 2026-12-10: Publication complete. Pushed `main` at `281db001`, pushed the annotated
+  `v0.4.0` tag, and fast-forward synced `dev` to the same commit and pushed it.
+  `git ls-remote origin` reports `main`, `dev` at `281db001e3557e1e984a72fcbe3ab321e70a0461`
+  and `refs/tags/v0.4.0^{}` at the same commit.
+- 2026-12-10: GitHub run `48565384359` (`Create Release on Tag`, event `push`, head
+  `v0.4.0`) concluded `success`. Jobs: `Test preflight / PHP syntax and dependencies`
+  (149218609400), `Test preflight / Unit, static, Node, Python, roadmap` (149218731038),
+  and `Build, verify, and publish` (149219326474) all succeeded. The staging integration
+  and Playwright jobs were skipped by design. `Prepare and Zip Project`,
+  `Verify release archive`, and `Create Release` steps all passed.
+- 2026-12-10: Published release
+  https://github.com/fizzy-bubalech/kal-bakrav-course-customizer/releases/tag/v0.4.0
+  is public and not a draft or prerelease. Asset `course-customizer-php8.1.zip`, size
+  3,373,512 bytes, sha256
+  `9838455ce849b1ff09e839183582015122187f36ba0f9b552a0200c3ca02d2d8`, matching the
+  GitHub API digest.
+- 2026-12-10: Downloaded the published asset to
+  `/tmp/opencode/astcc-github-v040/course-customizer-php8.1.zip`; `sha256sum` matches and
+  `tests/release/verify-archive.sh` prints `[release] archive verified`.
+- 2026-12-10: Dependency alert query for open Dependabot alerts returned none. Node 20
+  deprecation warnings in the workflow log are informational tooling upkeep for the next
+  release, not a current failure.
+- 2026-12-10: Marked `done`. Production deployment was not performed and was not
+  requested; the owner installs the ZIP manually through the WordPress admin. No tag was
+  moved and no second release was created.
