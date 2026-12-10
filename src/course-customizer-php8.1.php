@@ -1,9 +1,13 @@
 <?php
 
 /**
- * Plugin Name: Course Customizer php8.1
+ * Plugin Name: Course Customizer
  * Description: Adds custom database tables for storing additional data and custom filters to inject user result data into courses.
  * Version: 0.3.7
+ * Requires at least: 7.2
+ * Requires PHP: 8.3
+ * License: AGPL-3.0-or-later
+ * License URI: https://www.gnu.org/licenses/agpl-3.0.html
  * Author: AST
  */
 
@@ -14,6 +18,7 @@ if (!defined("ABSPATH")) {
 }
 
 require_once __DIR__ . "/includes/class-astcc-database-manager.php";
+require_once __DIR__ . "/includes/class-astcc-uninstaller.php";
 require_once __DIR__ . "/includes/class-astcc-utilities.php";
 require_once __DIR__ . "/includes/class-astcc-quiz-handler.php";
 require_once __DIR__ . "/includes/class-astcc-expression-evaluator.php";
@@ -24,6 +29,8 @@ require_once __DIR__ . "/includes/class-astcc-reports.php";
 
 class Course_Customizer
 {
+    private const ACTIVATION_NOTICE_TRANSIENT = "astcc_activation_notice";
+
     private static $instance = null;
     public $database_manager;
     public $quiz_handler;
@@ -83,7 +90,15 @@ class Course_Customizer
 
         register_activation_hook(__FILE__, [
             $this->database_manager,
-            "custom_create_db_tables",
+            "install_or_upgrade_schema",
+        ]);
+        register_activation_hook(__FILE__, [
+            $this,
+            "queue_activation_notice",
+        ]);
+        add_action("plugins_loaded", [
+            $this->database_manager,
+            "maybe_upgrade_schema",
         ]);
         $priority = PHP_INT_MAX;
 
@@ -112,11 +127,17 @@ class Course_Customizer
             "enqueue_course_page_script",
         ]);
         add_action('wp_enqueue_scripts', [$this, 'course_page_style']);
+        add_action(
+            "template_redirect",
+            [$this->shortcode_manager, "enforce_required_quiz_access"],
+            1
+        );
         add_action("wp_ajax_ajax_validate_quiz_answers", [
             $this,
             "ajax_validate_quiz_answers",
         ]);
         add_action("wp_ajax_save_quiz_results", [$this, "save_quiz_results"]);
+        add_action("astcc_delete_submission_lock", [$this, "delete_submission_lock"]);
 
         add_action("wp_ajax_get_db_variables", [$this, "get_db_variables"]);
 
@@ -129,9 +150,6 @@ class Course_Customizer
             $this,
             "get_questions_exercise_properties",
         ]);
-        $this->database_manager->add_min_max_columns();
-        $this->database_manager->add_exercise_type_column();
-        $this->database_manager->add_exercise_description_column();
     }
 
     public function enqueue_answer_checker_script()
@@ -200,7 +218,6 @@ class Course_Customizer
     {
         $post_type = get_post_type();
         if ($post_type != "sfwd-courses") {
-            error_log("didn't detect a course page");
             return;
         }
         static $style_enqueued = false;
@@ -208,11 +225,27 @@ class Course_Customizer
         $style_handle = "course-style";
         $style_filename = "course-style.css";
         wp_enqueue_style($style_handle, plugins_url("includes/css/{$style_filename}", __FILE__), filemtime(plugin_dir_path(__FILE__) . "includes/css/{$style_filename}"));
-        $style_enqueued = false;
+        $style_enqueued = true;
+    }
+
+    /**
+     * Store the one-time activation notice state.
+     *
+     * @return void
+     */
+    public function queue_activation_notice()
+    {
+        set_transient(self::ACTIVATION_NOTICE_TRANSIENT, 1, HOUR_IN_SECONDS);
     }
 
     public function activation_notice()
     {
+        if (!get_transient(self::ACTIVATION_NOTICE_TRANSIENT)) {
+            return;
+        }
+        // Consume the state so the notice never becomes permanent.
+        delete_transient(self::ACTIVATION_NOTICE_TRANSIENT);
+
         // Add a unique ID to the notice div for targeting with JavaScript
         echo '<div id="course-customizer-notice" class="notice notice-success is-dismissible"><p>Course Customizer plugin activated!</p></div>';
 
@@ -244,7 +277,7 @@ class Course_Customizer
     public function ajax_validate_quiz_answers()
     {
         check_ajax_referer("my_ajax_nonce", "nonce");
-        if(!current_user_can('read_private_posts')){
+        if(!current_user_can('read')){
           wp_die("unautherized");
         }
         if (!isset($_POST["userAnswer"]) || !isset($_POST["question_id"])) {
@@ -260,13 +293,12 @@ class Course_Customizer
             wp_die();
         }
 
-        $is_time = $this->quiz_handler->is_time_question_from_question_id(
-            $question_id
-        );
-        $is_valid = $this->utilities->validate_quiz_answers(
-            $user_answer,
-            $is_time
-        );
+        $exercise = $this->quiz_handler->exercise_from_question_id($question_id);
+        if ($exercise === null) {
+            wp_send_json_error(['message' => 'Invalid question ID'], 400);
+        }
+        $validated = $this->utilities->validate_result_for_exercise($user_answer, $exercise);
+        $is_valid = $validated['success'];
 
         wp_send_json_success(["is_valid" => $is_valid]);
         wp_die();
@@ -282,87 +314,127 @@ class Course_Customizer
         check_ajax_referer("my_ajax_nonce", "nonce");
 
         $user_id = get_current_user_id();
-        if (!$user_id) {
-            wp_send_json_error("Must be logged in");
-            return;
+        if (!$user_id || !current_user_can('read')) {
+            wp_send_json_error(['message' => 'Unauthorized'], 403);
         }
-
         if (headers_sent()) {
-            wp_send_json_error("Headers already sent");
-            return;
+            wp_send_json_error(['message' => 'Headers already sent'], 500);
+        }
+        if (!isset($_POST['quizData'], $_POST['quiz_id'], $_POST['submission_id']) ||
+            !is_string($_POST['quizData']) || !is_string($_POST['submission_id'])) {
+            wp_send_json_error(['message' => 'Missing or invalid quiz data'], 400);
         }
 
-        if (!isset($_POST["quizData"])) {
-            wp_send_json_error("No quiz data received");
-            return;
+        $quiz_id = intval($_POST['quiz_id']);
+        $submission_id = sanitize_text_field($_POST['submission_id']);
+        $quiz = get_post($quiz_id);
+        if ($quiz_id < 1 || !$quiz || $quiz->post_type !== 'sfwd-quiz' ||
+            !preg_match('/^[A-Za-z0-9_-]{16,100}$/', $submission_id)) {
+            wp_send_json_error(['message' => 'Invalid quiz or submission ID'], 400);
+        }
+        if (!function_exists('sfwd_lms_has_access') ||
+            !sfwd_lms_has_access($quiz_id, $user_id) ||
+            !function_exists('learndash_is_quiz_accessable') ||
+            !learndash_is_quiz_accessable($user_id, $quiz)) {
+            wp_send_json_error(['message' => 'Quiz access denied'], 403);
         }
 
-        $quiz_data = json_decode(stripslashes($_POST["quizData"]), true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            wp_send_json_error("Invalid JSON data received");
-            return;
-        }
-
-        $results = [];
-        $user_id = get_current_user_id();
-		error_log('Save function reached');
-		error_log('POST data: ' . print_r($_POST, true));
-		error_log('Nonce valid: ' . (wp_verify_nonce($_POST['nonce'], "my_ajax_nonce") ? 'yes' : 'no'));
-		
-
-        foreach ($quiz_data as $questionId => $user_answer) {
-            $exercise = $this->quiz_handler->exercise_from_question_id(
-                $questionId
+        try {
+            $quiz_data = json_decode(
+                stripslashes($_POST['quizData']),
+                true,
+                32,
+                JSON_THROW_ON_ERROR
             );
-            if ($exercise === null) {
-                wp_send_json_error("Invalid question ID: " . $questionId);
-                return;
+        } catch (\JsonException $error) {
+            wp_send_json_error(['message' => 'Invalid JSON data received'], 400);
+        }
+        if (!is_array($quiz_data) || $quiz_data === [] || array_is_list($quiz_data)) {
+            wp_send_json_error(['message' => 'Quiz data must be a non-empty answer map'], 400);
+        }
+
+        $question_map = (array) $this->database_manager->get_questions_ids_from_quiz_id($quiz_id);
+        $allowed_question_ids = array_map('intval', array_values($question_map));
+        $results = [];
+        $current_time = $this->utilities->current_date_time();
+
+        foreach ($quiz_data as $question_id => $answer) {
+            $question_id = intval($question_id);
+            if ($question_id < 1 || !in_array($question_id, $allowed_question_ids, true)) {
+                wp_send_json_error(['message' => "Invalid question ID: {$question_id}"], 400);
             }
 
-            $exercise_id = $exercise["exercise_id"];
-            $current_time = $this->utilities->current_date_time();
-            $is_time = $exercise["exercise_type"] == "TIME" ? true : false;
+            $exercise = $this->quiz_handler->exercise_from_question_id($question_id);
+            if ($exercise === null) {
+                wp_send_json_error(['message' => "Invalid question ID: {$question_id}"], 400);
+            }
 
-            if($is_time) $result_value = $this->utilities->time_to_seconds($user_answer);
-            else if($exercise["exercise_type"] == "COUNT") $result_value = intval($user_answer);
-            else if($exercise["exercise_type"] == "TEXT") $result_value = sanitize_text_field($user_answer);
-            
+            $validated = $this->utilities->validate_result_for_exercise($answer, $exercise);
+            if (!$validated['success']) {
+                wp_send_json_error([
+                    'message' => $validated['message'],
+                    'question_id' => $question_id,
+                ], 400);
+            }
+
             $results[] = [
-                "user_id" => $user_id,
-                "exercise_id" => $exercise_id,
-                "result" => $result_value,
-                "is_metric" => 1,
-                "result_date" => $current_time,
+                'user_id' => $user_id,
+                'exercise_id' => intval($exercise['exercise_id']),
+                'result' => $validated['value'],
+                'is_metric' => 1,
+                'result_date' => $current_time,
             ];
         }
 
-        $insert_result = $this->database_manager->insert_results_into_wp_results_table(
-            $results
-        );
-		
-
-        if ($insert_result === false) {
-            wp_send_json_error("Error saving quiz results");
-        } else {
-            // Get the stored redirect URL for this user
-            $redirect_url = get_option('quiz_completion_redirect_' . $user_id);
-
-            // Clean up the stored URL after retrieving it
-            delete_option('quiz_completion_redirect_' . $user_id);
-
-            if ($redirect_url && wp_validate_redirect($redirect_url, false)) {
-                $safe_redirect_url = wp_validate_redirect($redirect_url, home_url());
-            } else {
-                $safe_redirect_url = null;
+        $lock_name = $this->submission_lock_name($user_id, $quiz_id, $submission_id);
+        $lock_value = ['status' => 'processing', 'time' => time()];
+        if (!add_option($lock_name, $lock_value, '', false)) {
+            $existing_lock = get_option($lock_name);
+            if (is_array($existing_lock) && ($existing_lock['status'] ?? '') === 'complete') {
+                wp_send_json_success([
+                    'message' => 'Submission already saved',
+                    'duplicate' => true,
+                    'redirect_url' => null,
+                ]);
             }
 
-            wp_send_json_success([
-                "message" => "Quiz results saved successfully",
-                "redirect_url" => $safe_redirect_url
-            ]);
+            wp_send_json_error(['message' => 'Submission is still in progress'], 409);
         }
-        wp_die();
+
+        $inserted = $this->database_manager->insert_results_into_wp_results_table($results);
+        if (!$inserted) {
+            delete_option($lock_name);
+            wp_send_json_error(['message' => 'Error saving quiz results'], 500);
+        }
+
+        update_option($lock_name, ['status' => 'complete', 'time' => time()], false);
+        if (!wp_next_scheduled('astcc_delete_submission_lock', [$lock_name])) {
+            wp_schedule_single_event(time() + DAY_IN_SECONDS, 'astcc_delete_submission_lock', [$lock_name]);
+        }
+
+        $redirect_url = get_option('quiz_completion_redirect_' . $user_id);
+        delete_option('quiz_completion_redirect_' . $user_id);
+        $safe_redirect_url = $redirect_url && wp_validate_redirect($redirect_url, false)
+            ? wp_validate_redirect($redirect_url, home_url())
+            : null;
+
+        wp_send_json_success([
+            'message' => 'Quiz results saved successfully',
+            'duplicate' => false,
+            'redirect_url' => $safe_redirect_url,
+        ]);
+    }
+
+    private function submission_lock_name(int $user_id, int $quiz_id, string $submission_id): string
+    {
+        return 'astcc_submission_' . hash('sha256', "{$user_id}|{$quiz_id}|{$submission_id}");
+    }
+
+    public function delete_submission_lock(string $lock_name): void
+    {
+        if (str_starts_with($lock_name, 'astcc_submission_')) {
+            delete_option($lock_name);
+        }
     }
 
     /**
@@ -374,7 +446,7 @@ class Course_Customizer
     {
         check_ajax_referer("my_ajax_nonce", "nonce");
 
-        if(!current_user_can('read_private_posts')){
+        if(!current_user_can('read')){
           wp_die("unautherized");
         }
         $exercises = $this->database_manager->get_all_exercises();
@@ -402,7 +474,7 @@ class Course_Customizer
     {
         check_ajax_referer("my_ajax_nonce", "nonce");
 
-        if(!current_user_can('read_private_posts')){
+        if(!current_user_can('read')){
           wp_die("unautherized");
         }
         if (!isset($_POST["quiz_id"])) {
@@ -414,17 +486,21 @@ class Course_Customizer
         $questions_ids = $this->database_manager->get_questions_ids_from_quiz_id(
             $quiz_id
         );
+        $response = [];
 
-        foreach ($questions_ids as $question_id) {
-            $is_time = $this->quiz_handler->is_time_question_from_question_id(
-                $question_id
-            );
-            $questions_ids[$question_id] = [
-                "is_time" => $is_time,
+        foreach ((array) $questions_ids as $question_id) {
+            $question_id = intval($question_id);
+            if ($question_id < 1) {
+                continue;
+            }
+            $response[$question_id] = [
+                "is_time" => $this->quiz_handler->is_time_question_from_question_id(
+                    $question_id
+                ),
             ];
         }
 
-        wp_send_json_success($questions_ids);
+        wp_send_json_success($response);
     }
 
     /**
@@ -436,7 +512,7 @@ class Course_Customizer
     {
         check_ajax_referer("my_ajax_nonce", "nonce");
 
-        if(!current_user_can('read_private_posts')){
+        if(!current_user_can('read')){
           wp_die("unautherized");
         }
         if (!isset($_POST["quiz_id"])) {
@@ -446,22 +522,25 @@ class Course_Customizer
 
         $quiz_id = intval($_POST["quiz_id"]);
 
-        error_log("Quiz ID = ".$quiz_id);
         $questions_ids = $this->database_manager->get_questions_ids_from_quiz_id(
             $quiz_id
         );
-        error_log("questions_ids = [".implode(", ", $questions_ids)."]");
         $response = [];
 
-        foreach ($questions_ids as $question_id) {
+        foreach ((array) $questions_ids as $question_id) {
+            $question_id = intval($question_id);
+            if ($question_id < 1) {
+                continue;
+            }
             $question_exercise = $this->quiz_handler->exercise_from_question_id(
                 $question_id
             );
             $response[$question_id] = [
-                "is_time" => $question_exercise["is_time"] ?? "0",
-                "min" => $question_exercise["min"],
-                "max" => $question_exercise["max"],
-                "exercise_type" => $question_exercise["exercise_type"],
+                "is_time" => $question_exercise["is_time"] ?? 0,
+                "min" => $question_exercise["min"] ?? null,
+                "max" => $question_exercise["max"] ?? null,
+                "exercise_type" =>
+                    $question_exercise["exercise_type"] ?? null,
             ];
         }
 

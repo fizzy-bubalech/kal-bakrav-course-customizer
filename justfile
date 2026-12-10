@@ -15,14 +15,15 @@ down:
 restart:
     ddev restart
 
-dev2main:
+# Promote dev to main. Bump the version and tag before running this.
+release:
   git fetch --all
-  git checkout main 
-  git rm -rf .
-  git checkout dev -- .
-  git rm -rf workflow-scripts/
-  git commit 
+  git checkout main
+  git merge --no-ff dev
   git push origin main
+  git checkout dev
+  git merge main
+  git push origin dev
 
 # List all tickets
 tickets:
@@ -71,3 +72,73 @@ tickets-index:
 # Ticket counts by field
 tickets-stats:
     python3 scripts/tickets.py stats
+
+# Show the ordered ticket roadmap
+roadmap:
+    python3 scripts/tickets.py roadmap
+
+# Machine-readable roadmap with candidate/next release separation
+roadmap-json:
+    python3 scripts/tickets.py roadmap --json
+
+# Validate docs/tickets/roadmap.json
+roadmap-validate:
+    python3 scripts/tickets.py roadmap --validate
+
+# Show the next eligible ticket in roadmap order
+next:
+    python3 scripts/tickets.py next
+
+# Machine-readable next candidate ticket or production-ready status
+next-json:
+    python3 scripts/tickets.py next --json
+
+# Run the default unit and static suite
+test-unit:
+    ./tests/vendor/bin/phpunit --no-coverage
+
+# Run the expected-failure group and verify every failure owns a ticket
+test-known-bugs:
+    bash tests/scripts/run-known-bugs.sh
+
+# Run frontend JavaScript tests
+test-node:
+    npm run test:js
+
+# Run Python ticket-tooling tests
+test-python:
+    python3 -m unittest discover -s tests/python -v
+
+# Validate the ticket roadmap
+test-roadmap:
+    python3 scripts/tickets.py roadmap --validate
+
+# Run PHPStan and PHPCS
+test-static:
+    ./tests/vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+    ./tests/vendor/bin/phpcs --standard=phpcs.xml.dist -n -q
+
+# Run the fast fuzz pass
+test-fuzz:
+    php tests/fuzz/fuzz.php --iterations=50000 --seed=1
+
+# Run every host-only check used by the default CI job
+test:
+    @just test-unit
+    @just test-node
+    @just test-python
+    @just test-roadmap
+    @just test-static
+    @just test-fuzz
+
+# Run integration tests inside the local ddev staging site
+test-integration:
+    cd ~/Projects/kalbakrav.co.il && ddev exec bash -lc 'REPO="{{justfile_directory()}}" WP_ROOT=/var/www/html/public_html ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging bash "{{justfile_directory()}}/tests/integration/run.sh"'
+
+# Run Playwright against the local ddev staging site
+test-e2e:
+    bash -lc 'set -a; . playwright/.env; set +a; npx playwright test'
+
+# Verify a built release ZIP before publishing
+release-verify archive:
+    bash tests/release/verify-archive.sh {{archive}} course-customizer-php8.1

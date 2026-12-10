@@ -1,0 +1,7 @@
+# Known crash signatures for tests/fuzz/fuzz.php.
+#
+# One signature per line: "<target> | <ExceptionClass>: <first 80 chars of message>"
+# Add an entry only when the crash maps to an open ticket, and name the ticket
+# in the comment above it. Remove entries as fixes land.
+#
+# ASTCC-SEC-002 hardened time parsing; all four previous crash signatures are gone.

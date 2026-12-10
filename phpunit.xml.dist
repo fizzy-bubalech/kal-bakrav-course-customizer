@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="tests/vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         cacheDirectory=".phpunit.cache"
+         failOnWarning="true"
+         failOnNotice="true"
+         failOnDeprecation="false"
+         beStrictAboutOutputDuringTests="true">
+    <testsuites>
+        <testsuite name="unit">
+            <directory>tests/unit</directory>
+            <directory>tests/static</directory>
+        </testsuite>
+    </testsuites>
+
+    <groups>
+        <!-- Intended-behaviour tests for known bugs. Excluded by default. -->
+        <exclude>
+            <group>known-bug</group>
+        </exclude>
+    </groups>
+
+    <source>
+        <include>
+            <directory>src/includes</directory>
+            <file>src/course-customizer-php8.1.php</file>
+            <file>src/uninstall.php</file>
+        </include>
+    </source>
+</phpunit>

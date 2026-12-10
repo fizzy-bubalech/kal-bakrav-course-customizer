@@ -5,13 +5,6 @@ if (! defined('WP_UNINSTALL_PLUGIN') ) {
     die;
 }
 
-// Function to drop custom database tables
-function ast_kbcc_custom_drop_db_tables()
-{
-    global $wpdb;
-    $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}results, {$wpdb->prefix}exercises ");
-    error_log("! ! ! DROPPED TABLES EXERCISES AND RESULTS ! ! !");
-}
+require_once __DIR__ . '/includes/class-astcc-uninstaller.php';
 
-
-ast_kbcc_custom_drop_db_tables();
+\CourseCustomizer\ASTCC_Uninstaller::uninstall();

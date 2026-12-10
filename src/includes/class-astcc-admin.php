@@ -15,7 +15,7 @@ class ASTCC_Admin
      *
      * @param ASTCC_Database_Manager|null $database_manager The database manager instance.
      */
-    public function __construct(ASTCC_Database_Manager $database_manager = null)
+    public function __construct(?ASTCC_Database_Manager $database_manager = null)
     {
         $this->database_manager =
             $database_manager ?? new ASTCC_Database_Manager();
@@ -74,12 +74,61 @@ class ASTCC_Admin
      */
     public function display_plugin_admin_page()
     {
+        if (isset($_POST["astcc_save_uninstall_settings"])) {
+            $this->save_uninstall_settings();
+        }
+
         include_once plugin_dir_path(dirname(__FILE__)) .
             "admin/partials/course-customizer-admin-display.php";
     }
 
+    /**
+     * Persist the uninstall data-removal opt-in.
+     *
+     * @return void
+     */
+    private function save_uninstall_settings()
+    {
+        if (!isset($_POST["astcc_uninstall_nonce"]) ||
+            !wp_verify_nonce($_POST["astcc_uninstall_nonce"], "astcc_uninstall_settings")) {
+            wp_die("Security check failed");
+        }
+
+        if (!current_user_can("manage_options")) {
+            wp_die("Unauthorized");
+            return;
+        }
+
+        $delete_data = isset($_POST["astcc_uninstall_delete_data"]) &&
+            $_POST["astcc_uninstall_delete_data"] === "1";
+
+        update_option(
+            ASTCC_Uninstaller::OPT_IN_OPTION,
+            $delete_data ? "1" : "0",
+            false
+        );
+    }
+
     public function display_reports_page()
     {
+
+        $library_handle = "dual-listbox";
+        $library_style_handle = "dual-listbox-css";
+        $library_version = "2.0.0";
+        $library_dir_path = "admin/vendor/dual-listbox/";
+        wp_enqueue_script(
+            $library_handle,
+            plugins_url($library_dir_path . "dual-listbox.js", dirname(__FILE__)),
+            array(),
+            $library_version,
+            true
+        );
+        wp_enqueue_style(
+            $library_style_handle,
+            plugins_url($library_dir_path . "dual-listbox.css", dirname(__FILE__)),
+            array(),
+            $library_version
+        );
 
         $script_handle = "reports-page";
         $script_filename = "reports-page.js";
@@ -89,7 +138,7 @@ class ASTCC_Admin
         wp_enqueue_script(
             $script_handle,
             plugins_url($script_dir_path . $script_filename, dirname(__FILE__)),
-            array(), // Removed jQuery dependency
+            array($library_handle),
             $script_version,
             true
         );
@@ -123,10 +172,11 @@ class ASTCC_Admin
                 return;
             }
             $exercise_name = sanitize_text_field($_POST["exercise_name"]);
-            $is_time = isset($_POST["is_time"]) ? 1 : 0;
             $min = isset($_POST["min"]) ? intval($_POST["min"]) : 0;
             $max = isset($_POST["max"]) ? intval($_POST["max"]) : 0;
             $exercise_type = sanitize_text_field($_POST['exercise_type']);
+            // is_time is the legacy flag; exercise_type is authoritative.
+            $is_time = $exercise_type === ExerciseTypes::TIME->value;
             $exercise_description = sanitize_text_field($_POST['description']);
             $this->database_manager->add_exercise($exercise_name, $is_time, $min, $max, $exercise_type, $exercise_description);
         } elseif (isset($_POST["delete_exercise"])) {
@@ -205,23 +255,49 @@ class ASTCC_Admin
 
         // Validate and sanitize input
         $exercise_id = isset($_POST['exercise_id']) ? intval($_POST['exercise_id']) : 0;
-        $min_value = isset($_POST['min_value']) ? floatval($_POST['min_value']) : 0;
+        $raw_min = $_POST['min_value'] ?? null;
 
         if (!$exercise_id) {
             wp_send_json_error(array('message' => 'Invalid exercise ID'));
         }
 
+        // Accept only integers. Do not truncate floats or numeric prefixes.
+        if (!is_int($raw_min) && !is_string($raw_min)) {
+            wp_send_json_error(array('message' => 'Minimum value must be an integer'));
+        }
+        $min_value = filter_var($raw_min, FILTER_VALIDATE_INT);
+        if ($min_value === false) {
+            wp_send_json_error(array('message' => 'Minimum value must be an integer'));
+        }
+        if ($min_value < 0) {
+            wp_send_json_error(array('message' => 'Minimum value must be a non-negative integer'));
+        }
+
+        $exercise = $this->database_manager->get_exercise_by_id($exercise_id);
+        if (!is_array($exercise)) {
+            wp_send_json_error(array('message' => 'Exercise not found'));
+        }
+        $max_value = (int) $exercise['max'];
+        if ($min_value > $max_value) {
+            wp_send_json_error(array(
+                'message' => 'Minimum value cannot be greater than the maximum value',
+                'max' => $max_value
+            ));
+        }
+
         // Update the exercise
         $result = $this->database_manager->update_exercise_min($exercise_id, $min_value);
 
-        if ($result) {
-            wp_send_json_success(array(
-                'message' => 'Successfully updated',
-                'new_value' => $min_value
-            ));
-        } else {
-            wp_send_json_error(array('message' => 'Update failed'));
+        // WP_Error means the write failed. An integer, including 0 for an
+        // unchanged value, means the update completed.
+        if (is_wp_error($result)) {
+            wp_send_json_error(array('message' => $result->get_error_message()));
         }
+
+        wp_send_json_success(array(
+            'message' => 'Successfully updated',
+            'new_value' => $min_value
+        ));
     }
 
     /**
@@ -251,18 +327,93 @@ class ASTCC_Admin
                 wp_die('Unauthorized');
                 return;
             }
-            $user_id = intval($_POST["user_id"]);
-            $exercise_id = intval($_POST["exercise_id"]);
-            $result = intval($_POST["result"]);
-            $result_date = sanitize_text_field($_POST["result_date"]);
+            $user_id = isset($_POST["user_id"]) ? intval($_POST["user_id"]) : 0;
+            $exercise_id = isset($_POST["exercise_id"])
+                ? intval($_POST["exercise_id"])
+                : 0;
+            $raw_result = isset($_POST["result"])
+                ? wp_unslash($_POST["result"])
+                : null;
+            $raw_date = isset($_POST["result_date"])
+                ? wp_unslash($_POST["result_date"])
+                : "";
             $is_metric = isset($_POST["is_metric"]) ? 1 : 0;
-            $this->database_manager->add_result(
-                $user_id,
-                $exercise_id,
-                $result,
-                $result_date,
-                $is_metric
-            );
+
+            $user = $user_id > 0 ? get_userdata($user_id) : false;
+            $exercise = $exercise_id > 0
+                ? $this->database_manager->get_exercise_by_id($exercise_id)
+                : null;
+            $exercise_type = is_array($exercise)
+                ? strtoupper((string) ($exercise["exercise_type"] ?? ""))
+                : "";
+            $result_date = $this->parse_result_date($raw_date);
+
+            if (!$user) {
+                add_settings_error(
+                    "astcc_results",
+                    "astcc_results_user",
+                    __("The selected user does not exist.", "course-customizer"),
+                    "error"
+                );
+            } elseif (!is_array($exercise) ||
+                !in_array($exercise_type, ["COUNT", "TIME", "TEXT"], true)) {
+                add_settings_error(
+                    "astcc_results",
+                    "astcc_results_exercise",
+                    __("The selected exercise does not exist or has an unsupported type.", "course-customizer"),
+                    "error"
+                );
+            } else {
+                $utilities = new ASTCC_Utilities();
+                $validated = $utilities->validate_result_for_exercise(
+                    $raw_result,
+                    $exercise
+                );
+
+                if (empty($validated["success"])) {
+                    add_settings_error(
+                        "astcc_results",
+                        "astcc_results_value",
+                        sprintf(
+                            /* translators: %s: validation error message. */
+                            __("Result not added: %s", "course-customizer"),
+                            (string) ($validated["message"] ?? __("Invalid result.", "course-customizer"))
+                        ),
+                        "error"
+                    );
+                } elseif ($result_date === null) {
+                    add_settings_error(
+                        "astcc_results",
+                        "astcc_results_date",
+                        __("Result not added: enter a valid date and time.", "course-customizer"),
+                        "error"
+                    );
+                } else {
+                    $added = $this->database_manager->add_result(
+                        $user_id,
+                        $exercise_id,
+                        $validated["value"],
+                        $result_date,
+                        (bool) $is_metric
+                    );
+
+                    if ($added) {
+                        add_settings_error(
+                            "astcc_results",
+                            "astcc_results_added",
+                            __("Result added.", "course-customizer"),
+                            "updated"
+                        );
+                    } else {
+                        add_settings_error(
+                            "astcc_results",
+                            "astcc_results_failed",
+                            __("Result could not be added because the database write failed.", "course-customizer"),
+                            "error"
+                        );
+                    }
+                }
+            }
         } elseif (isset($_POST["delete_result"])) {
 
             if (!isset($_POST['astcc_results_nonce']) ||
@@ -305,8 +456,44 @@ class ASTCC_Admin
             ]
         );
 
-        include_once plugin_dir_path(dirname(__FILE__)) .
+        include plugin_dir_path(dirname(__FILE__)) .
             "admin/partials/course-customizer-results-display.php";
+    }
+
+    /**
+     * Convert an admin datetime-local value into a MySQL DATETIME.
+     *
+     * The browser sends the strict Y-m-d\TH:i shape. Invalid calendar dates are
+     * rejected instead of being normalized into a different day.
+     *
+     * @param mixed $value Raw submitted date value.
+     * @return string|null MySQL DATETIME, or null when invalid.
+     */
+    private function parse_result_date($value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $date = \DateTime::createFromFormat(
+            "Y-m-d\TH:i",
+            $value,
+            wp_timezone()
+        );
+        $errors = \DateTime::getLastErrors();
+
+        if ($date === false) {
+            return null;
+        }
+        if (is_array($errors) &&
+            ($errors["warning_count"] > 0 || $errors["error_count"] > 0)) {
+            return null;
+        }
+        if ($date->format("Y-m-d\TH:i") !== $value) {
+            return null;
+        }
+
+        return $date->format("Y-m-d H:i:s");
     }
 
     /**
@@ -317,6 +504,10 @@ class ASTCC_Admin
     public function handle_ajax_request()
     {
         check_ajax_referer("course_customizer_results_nonce", "nonce");
+
+        if (!current_user_can("manage_options")) {
+            wp_send_json_error(["message" => "Unauthorized"], 403);
+        }
 
         $user_id = isset($_GET["user_id"]) ? intval($_GET["user_id"]) : null;
         $exercise_id = isset($_GET["exercise_id"])
@@ -355,8 +546,7 @@ class ASTCC_Admin
         check_ajax_referer("course_customizer_results_nonce", "nonce");
 
         if (!current_user_can("manage_options")) {
-            wp_send_json_error("Unauthorized user");
-            return;
+            wp_send_json_error(["message" => "Unauthorized"], 403);
         }
 
         $result_id = isset($_POST["result_id"])

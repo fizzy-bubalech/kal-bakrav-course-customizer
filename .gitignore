@@ -1,2 +1,13 @@
 __pycache__/
 *.py[cod]
+
+# test harness
+tests/vendor/
+.phpunit.cache/
+tests/.phpunit.result.cache
+node_modules/
+playwright/.auth/
+playwright-report/
+test-results/
+.env
+.phpunit.integration.cache/

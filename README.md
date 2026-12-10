@@ -28,6 +28,9 @@ Author: AST
 
 - **Manage Exercises**: Add, edit, and delete custom exercises
 - **Manage Results**: View, filter, and manage user results for exercises
+- **Admin Reports**: Export a workbook with one cell per learner and exercise. The cell
+  holds that learner's latest attempt, ordered by `result_date DESC, result_id DESC`.
+  Older attempts are not included. Formula-looking text stays an explicit string cell.
 
 ### Shortcodes
 
@@ -51,13 +54,16 @@ The plugin automatically integrates with LearnDash quizzes, providing:
 ### Expression Evaluation
 
 Use `%%expression%%` syntax within course content to evaluate custom expressions based on user exercise results.
+The `[eval formula="EXPRESSION"]` shortcode is also supported.
 
-Put int(EXPRESSION) around a *whole* expression to force an int output. 
+Expressions are restricted to arithmetic, comparison operators, and exercise variables. Function
+calls, including `int()` and PHP/Symfony `constant()`, are rejected. Numeric results are rounded
+to whole numbers; TIME expressions are formatted as time values.
 
 ## Requirements
 
-- WordPress 5.0+
-- PHP 8.1+
+- WordPress 7.2+
+- PHP 8.3+
 - LearnDash LMS plugin
 
 ## Configuration
@@ -76,7 +82,16 @@ just ticket ASTCC-SEC-001
 just start ASTCC-SEC-001
 just done ASTCC-SEC-001
 just tickets-index
+just roadmap
+just roadmap-json
+just roadmap-validate
+just next
+just next-json
 ```
+
+The roadmap has an explicit production release candidate block and a locked next-release
+block. `just next` selects candidate tickets only. When the candidate is complete it
+reports `production release candidate ready` and never starts next-release work.
 
 Direct CLI:
 
@@ -84,6 +99,8 @@ Direct CLI:
 python3 scripts/tickets.py list
 python3 scripts/tickets.py show ASTCC-SEC-001
 python3 scripts/tickets.py list --json
+python3 scripts/tickets.py roadmap --validate
+python3 scripts/tickets.py next --json
 ```
 
 See `docs/tickets/README.md` for the format and `AGENTS.md` for agent conventions. The original analysis snapshot is in `docs/tech-debt/`.

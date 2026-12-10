@@ -1,0 +1,193 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Variable \$exercises might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/admin/partials/course-customizer-exercises-display.php
+
+		-
+			message: '#^Variable \$exercises might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/admin/partials/course-customizer-reports-display.php
+
+		-
+			message: '#^Variable \$exercises might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/admin/partials/course-customizer-results-display.php
+
+		-
+			message: '#^Variable \$users might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/admin/partials/course-customizer-results-display.php
+
+		-
+			message: '#^Parameter \#2 \$fallback_url of function wp_validate_redirect expects string, false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/course-customizer-php8.1.php
+
+		-
+			message: '#^Parameter \#3 \$deps of function wp_enqueue_style expects array\<string\>, int\<0, max\>\|false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/course-customizer-php8.1.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 11
+			path: src/course-customizer-php8.1.php
+
+		-
+			message: '#^Variable \$result_value might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/course-customizer-php8.1.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 6
+			path: src/includes/class-astcc-admin.php
+
+		-
+			message: '#^Access to an undefined property CourseCustomizer\\ASTCC_Data_Visualization\:\:\$database_manager\.$#'
+			identifier: property.notFound
+			count: 4
+			path: src/includes/class-astcc-data-visualization.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: src/includes/class-astcc-data-visualization.php
+
+		-
+			message: '#^Call to an undefined method CourseCustomizer\\ASTCC_Database_Manager\:\:generate_realistic_result\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/includes/class-astcc-database-manager.php
+
+		-
+			message: '#^Method CourseCustomizer\\ASTCC_Database_Manager\:\:check_for_invalid_answers\(\) should return int but returns string\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: src/includes/class-astcc-database-manager.php
+
+		-
+			message: '#^Call to method evaluate\(\) on an unknown class Symfony\\Component\\ExpressionLanguage\\ExpressionLanguage\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/includes/class-astcc-expression-evaluator.php
+
+		-
+			message: '#^Call to preg_quote\(\) is missing delimiter / to be effective\.$#'
+			identifier: argument.invalidPregQuote
+			count: 1
+			path: src/includes/class-astcc-expression-evaluator.php
+
+		-
+			message: '#^Caught class Symfony\\Component\\ExpressionLanguage\\SyntaxError not found\.$#'
+			identifier: class.notFound
+			count: 2
+			path: src/includes/class-astcc-expression-evaluator.php
+
+		-
+			message: '#^Function strval invoked with 2 parameters, 1 required\.$#'
+			identifier: arguments.count
+			count: 2
+			path: src/includes/class-astcc-expression-evaluator.php
+
+		-
+			message: '#^Instantiated class Symfony\\Component\\ExpressionLanguage\\ExpressionLanguage not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/includes/class-astcc-expression-evaluator.php
+
+		-
+			message: '#^Method CourseCustomizer\\ASTCC_Expression_Evaluator\:\:format_result\(\) should return string but returns float\.$#'
+			identifier: return.type
+			count: 1
+			path: src/includes/class-astcc-expression-evaluator.php
+
+		-
+			message: '#^Parameter \#1 \$num of function round expects float\|int, string given\.$#'
+			identifier: argument.type
+			count: 3
+			path: src/includes/class-astcc-expression-evaluator.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: src/includes/class-astcc-expression-evaluator.php
+
+		-
+			message: '#^Property CourseCustomizer\\ASTCC_Quiz_Handler\:\:\$utilities is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/includes/class-astcc-quiz-handler.php
+
+		-
+			message: '#^Access to an undefined property CourseCustomizer\\ASTCC_Reports\:\:\$database_manager\.$#'
+			identifier: property.notFound
+			count: 3
+			path: src/includes/class-astcc-reports.php
+
+		-
+			message: '#^Call to method getActiveSheet\(\) on an unknown class PhpOffice\\PhpSpreadsheet\\Spreadsheet\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/includes/class-astcc-reports.php
+
+		-
+			message: '#^Call to method save\(\) on an unknown class PhpOffice\\PhpSpreadsheet\\Writer\\Xlsx\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/includes/class-astcc-reports.php
+
+		-
+			message: '#^Call to static method stringFromColumnIndex\(\) on an unknown class PhpOffice\\PhpSpreadsheet\\Cell\\Coordinate\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/includes/class-astcc-reports.php
+
+		-
+			message: '#^Instantiated class PhpOffice\\PhpSpreadsheet\\Spreadsheet not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/includes/class-astcc-reports.php
+
+		-
+			message: '#^Instantiated class PhpOffice\\PhpSpreadsheet\\Writer\\Xlsx not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/includes/class-astcc-reports.php
+
+		-
+			message: '#^Parameter \#2 \$fallback_url of function wp_validate_redirect expects string, false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/includes/class-astcc-shortcodes.php
+
+		-
+			message: '#^Binary operation "\*" between string and 3600 results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: src/includes/class-astcc-utilities.php
+
+		-
+			message: '#^Binary operation "\*" between string and 60 results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 2
+			path: src/includes/class-astcc-utilities.php
+
+		-
+			message: '#^Binary operation "\+" between \(array\|float\|int\) and string results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: src/includes/class-astcc-utilities.php

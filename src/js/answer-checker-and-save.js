@@ -1,9 +1,11 @@
 // Initialize CourseCustomizer object to store global state
 window.CourseCustomizer = {
   validAnswers: {},
-  currentAnswer: null,
+  currentAnswers: {},
   questionsAreRight: {},
   questionsExerciseProperties: {},
+  submissionId: null,
+  submissionInProgress: false,
   initialized: false,
 };
 
@@ -159,6 +161,30 @@ async function loadQuestionExerciseProperties() {
   }
 }
 
+// A question is tracked when the server returned a concrete exercise type for
+// it. Ordinary LearnDash questions come back with a null exercise_type.
+function isTrackedQuestion(questionProperties) {
+  return Boolean(
+    questionProperties &&
+      questionProperties.exercise_type !== null &&
+      questionProperties.exercise_type !== undefined,
+  );
+}
+
+function getTrackedQuestionIds(questionProperties) {
+  if (!questionProperties || typeof questionProperties !== "object") {
+    return [];
+  }
+
+  return Object.keys(questionProperties).filter((questionId) =>
+    isTrackedQuestion(questionProperties[questionId]),
+  );
+}
+
+function hasTrackedQuestions(questionProperties) {
+  return getTrackedQuestionIds(questionProperties).length > 0;
+}
+
 // Attach event listeners to questions
 function attachQuestionListeners() {
   const questionItems = document.querySelectorAll(".wpProQuiz_listItem");
@@ -178,44 +204,54 @@ function attachQuestionListeners() {
       }
 
       const questionId = questionMeta["question_pro_id"];
+      const questionProps =
+        CourseCustomizer.questionsExerciseProperties[questionId];
+
+      // Ordinary LearnDash questions keep their native behaviour and never
+      // become custom metrics.
+      if (!isTrackedQuestion(questionProps)) {
+        return;
+      }
+
       CourseCustomizer.questionsAreRight[questionId] = false;
 
       const inputElement = questionItem.querySelector(
         'input[type="text"], textarea',
       );
 
-      // FIX: Define properties variable and check if it exists before accessing .exercise_type
-      const questionProps = CourseCustomizer.questionsExerciseProperties[questionId];
-
-      if(questionProps && questionProps.exercise_type == "TEXT"){
+      if (questionProps.exercise_type == "TEXT") {
         const radioInputs = questionItem.querySelectorAll(
           'input[type="radio"]'
         );
 
         if (radioInputs.length > 0) {
           radioInputs.forEach(radioInput => {
-            radioInput.addEventListener("change", (e) => {
-              //console.log("A change has occurred", e.target.value);
-              radioInput.addEventListener("click", resetCurrentAnswer);
-              handleQuestionKeyStroke(e, questionItem, questionId);
-            });
+            radioInput.addEventListener("focus", () =>
+              resetCurrentAnswer(questionId),
+            );
+            radioInput.addEventListener("click", () =>
+              resetCurrentAnswer(questionId),
+            );
+            radioInput.addEventListener("change", (e) =>
+              handleQuestionKeyStroke(e, questionItem, questionId),
+            );
           });
           return;
         }
-      } else {
-        //console.debug("Question %s contains an exercise which is not a TEXT type", questionId);
       }
       if (inputElement) {
         // For TIME questions, swap the single text box for paired minute/second
         // inputs that pipe their combined value back into the original input.
-        if (questionProps && questionProps.exercise_type === "TIME") {
-          setupTimeInputs(questionItem, inputElement);
+        if (questionProps.exercise_type === "TIME") {
+          setupTimeInputs(questionItem, inputElement, questionId);
         }
 
-        // Initialize the current answer as empty string instead of null
-        CourseCustomizer.currentAnswer = "";
-        inputElement.addEventListener("focus", resetCurrentAnswer);
-        inputElement.addEventListener("click", resetCurrentAnswer);
+        inputElement.addEventListener("focus", () =>
+          resetCurrentAnswer(questionId),
+        );
+        inputElement.addEventListener("click", () =>
+          resetCurrentAnswer(questionId),
+        );
         // Add both keyup and input listeners to ensure we catch all changes
         inputElement.addEventListener("keyup", (e) =>
           handleQuestionKeyStroke(e, questionItem, questionId),
@@ -231,9 +267,10 @@ function attachQuestionListeners() {
 
   return true;
 }
-function resetCurrentAnswer() {
-    CourseCustomizer.currentAnswer = null;
-    console.log("Input focused/clicked - Resetting currentAnswer to null");
+function resetCurrentAnswer(questionId) {
+  // Forget the last observed value for this question only, so editing an
+  // unchanged value still re-validates it.
+  delete CourseCustomizer.currentAnswers[questionId];
 }
 
 // For TIME questions: hide the single text box and replace it with two number
@@ -241,7 +278,7 @@ function resetCurrentAnswer() {
 // original (now hidden) input as "MM:SS", and synthetic input/keyup events are
 // dispatched on it so the rest of the pipeline (validation, popup, storage)
 // keeps working as if the user typed directly into the original box.
-function setupTimeInputs(questionItem, originalInput) {
+function setupTimeInputs(questionItem, originalInput, questionId) {
   // Hide the original text input but keep it in the DOM so all existing
   // selectors and listeners continue to work.
   originalInput.style.display = "none";
@@ -275,10 +312,10 @@ function setupTimeInputs(questionItem, originalInput) {
     return { wrap, input };
   }
 
-  // Minutes capped at 59 to match the TIME regex (([0-5]?\d) for the minutes
-  // group). Seconds also 0-59. Anything outside that range would fail
-  // validation anyway.
-  const minutesField = makeField("דקות", "time-minutes-input", 59);
+  // Minutes are total minutes, so durations above 24 hours are allowed when
+  // the exercise bounds permit them. Seconds stay 0-59, matching the server
+  // conversion. Anything outside that range fails validation anyway.
+  const minutesField = makeField("דקות", "time-minutes-input");
   const secondsField = makeField("שניות", "time-seconds-input", 59);
 
   container.appendChild(minutesField.wrap);
@@ -313,8 +350,8 @@ function setupTimeInputs(questionItem, originalInput) {
 
   [minutesField.input, secondsField.input].forEach((inp) => {
     inp.addEventListener("input", syncToOriginalInput);
-    inp.addEventListener("focus", resetCurrentAnswer);
-    inp.addEventListener("click", resetCurrentAnswer);
+    inp.addEventListener("focus", () => resetCurrentAnswer(questionId));
+    inp.addEventListener("click", () => resetCurrentAnswer(questionId));
   });
 }
 
@@ -325,7 +362,7 @@ function handleQuestionKeyStroke(e, questionItem, questionId) {
       '.wpProQuiz_QuestionButton:not([style*="display: none"])',
     );
 
-    if (hasAnswerChanged(questionItem)) {
+    if (hasAnswerChanged(questionItem, questionId)) {
       const validationResult = validateAndStoreAnswer(questionId);
 
       const inputElement = questionItem.querySelector(
@@ -345,25 +382,37 @@ function handleQuestionKeyStroke(e, questionItem, questionId) {
       CourseCustomizer.questionsAreRight[questionId] =
         validationResult === true;
 
-      const allQuestionsValid = Object.values(
-        CourseCustomizer.questionsAreRight,
-      ).every((isRight) => isRight === true);
-
-      toggleProceedButtonVisibility(button, allQuestionsValid);
+      const allTrackedQuestionsValid = areAllTrackedQuestionsRight();
+      toggleProceedButtonVisibility(button, allTrackedQuestionsValid);
     }
   } catch (error) {
     console.error("Error handling question keystroke:", error);
   }
 }
 
-// Check if answer has changed
-function hasAnswerChanged(questionItem) {
+// Check if the answer for this question has changed since it was last seen.
+function hasAnswerChanged(questionItem, questionId) {
   const newAnswer = getAnswerFromQuestionItem(questionItem);
-  if (newAnswer !== CourseCustomizer.currentAnswer) {
-    CourseCustomizer.currentAnswer = newAnswer;
+  if (newAnswer !== CourseCustomizer.currentAnswers[questionId]) {
+    CourseCustomizer.currentAnswers[questionId] = newAnswer;
     return true;
   }
   return false;
+}
+
+// Submission is enabled only when every tracked question is valid. Ordinary
+// LearnDash questions are not part of this check, and an empty map never
+// enables custom submission.
+function areAllTrackedQuestionsRight() {
+  const questionIds = getTrackedQuestionIds(
+    CourseCustomizer.questionsExerciseProperties,
+  );
+  return (
+    questionIds.length > 0 &&
+    questionIds.every(
+      (questionId) => CourseCustomizer.questionsAreRight[questionId] === true,
+    )
+  );
 }
 
 // Get answer from question item
@@ -449,25 +498,45 @@ function showAnswerPopup(inputElement, message, isValid) {
   }
 }
 
+// Parse MM:SS or HH:MM:SS into total seconds, mirroring the server conversion
+// in ASTCC_Utilities::time_to_seconds(). Bare seconds are ambiguous and are
+// rejected. Total minutes above 59 and hours above 23 stay valid; the exercise
+// min/max bounds decide whether the duration is acceptable.
+function parseTimeAnswerToSeconds(answer) {
+  if (typeof answer !== "string") return null;
+
+  const parts = answer.trim().split(":");
+  if (parts.length !== 2 && parts.length !== 3) return null;
+
+  const values = [];
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return null;
+    const value = Number(part);
+    if (!Number.isSafeInteger(value)) return null;
+    values.push(value);
+  }
+
+  let hours = 0;
+  let minutes;
+  let seconds;
+  if (values.length === 3) {
+    [hours, minutes, seconds] = values;
+    if (minutes > 59 || seconds > 59) return null;
+  } else {
+    [minutes, seconds] = values;
+    if (seconds > 59) return null;
+  }
+
+  const total = hours * 3600 + minutes * 60 + seconds;
+  return Number.isSafeInteger(total) ? total : null;
+}
+
 // Validate answer
 function isAnswerValid(answer, exercise_type, min = 1, max = 9999) {
   try {
     if (exercise_type === "TIME") {
-      if (typeof answer !== "string") return "Invalid input type";
-
-      answer = answer.trim();
-      const timeRegex = /^(?:(?:([01]?\d|2[0-3]):)?([0-5]?\d):)?([0-5]?\d)$/;
-      const matches = answer.match(timeRegex);
-
-      if (!matches) return "X";
-
-      const [_, hours, minutes, seconds] = matches;
-      if (!minutes) return "X";
-
-      const time =
-        (hours ? parseInt(hours) : 0) * 3600 +
-        (minutes ? parseInt(minutes) : 0) * 60 +
-        (parseInt(seconds) || 0);
+      const time = parseTimeAnswerToSeconds(answer);
+      if (time === null) return "X";
 
       if (time < min) return "מהר מדי";
       if (time > max) return "לאט מדי";
@@ -501,32 +570,36 @@ function isAnswerValid(answer, exercise_type, min = 1, max = 9999) {
 // Validate and store answer
 function validateAndStoreAnswer(questionId) {
   try {
-    const answer = CourseCustomizer.currentAnswer;
+    const answer = CourseCustomizer.currentAnswers[questionId];
     const questionExercise =
       CourseCustomizer.questionsExerciseProperties[questionId];
 
-    if (!questionExercise) {
+    if (!isTrackedQuestion(questionExercise)) {
       console.error(
         "Question exercise properties not found for ID:",
         questionId,
       );
+      delete CourseCustomizer.validAnswers[questionId];
       return "X";
     }
 
-    if (
-      questionExercise.min === null ||
-      questionExercise.max === null ||
-      questionExercise.exercise_type === null
-    ) {
-      return true;
-    }
     const min = parseInt(questionExercise.min);
     const max = parseInt(questionExercise.max);
     const exerciseType = questionExercise.exercise_type;
-    if(!exerciseType) console.error("ERROR: No exercise type is set for the exercise of this question", questionId);
+    if (!exerciseType || Number.isNaN(min) || Number.isNaN(max)) {
+      console.error(
+        "Question exercise properties are incomplete for ID:",
+        questionId,
+      );
+      delete CourseCustomizer.validAnswers[questionId];
+      return "X";
+    }
+
     const validationResult = isAnswerValid(answer, exerciseType, min, max);
     if (validationResult === true) {
       storeValidAnswer(answer, questionId);
+    } else {
+      delete CourseCustomizer.validAnswers[questionId];
     }
 
     return validationResult;
@@ -549,14 +622,21 @@ function toggleProceedButtonVisibility(button, isValid) {
   }
 }
 
+function getSubmissionId() {
+  if (!CourseCustomizer.submissionId) {
+    CourseCustomizer.submissionId = globalThis.crypto?.randomUUID?.() ??
+      `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+  }
+  return CourseCustomizer.submissionId;
+}
+
 // Submit all answers
 async function submitAllAnswers() {
-  try {
-    console.log(
-      "Submitting answers:",
-      JSON.stringify(CourseCustomizer.validAnswers),
-    );
+  if (CourseCustomizer.submissionInProgress) return false;
+  if (!areAllTrackedQuestionsRight()) return false;
+  CourseCustomizer.submissionInProgress = true;
 
+  try {
     const response = await fetch(myAjax.ajaxurl, {
       method: "POST",
       headers: {
@@ -565,6 +645,8 @@ async function submitAllAnswers() {
       body: new URLSearchParams({
         action: "save_quiz_results",
         quizData: JSON.stringify(CourseCustomizer.validAnswers),
+        quiz_id: getQuizId(),
+        submission_id: getSubmissionId(),
         nonce: myAjax.nonce,
       }),
     });
@@ -584,18 +666,19 @@ async function submitAllAnswers() {
       }, 3000);
     }
 
+    CourseCustomizer.submissionId = null;
     return true;
   } catch (error) {
     console.error("Error submitting answers:", error);
-    showPopupErrorAndReload();
-    throw error;
+    // Keep the answers and submission ID intact so retrying reuses the same
+    // attempt identity. The server treats a same-ID retry as idempotent.
+    showInitializationError(
+      "There was an error saving your answers. Please try again.",
+    );
+    return false;
+  } finally {
+    CourseCustomizer.submissionInProgress = false;
   }
-}
-
-// Show error popup and reload
-function showPopupErrorAndReload() {
-  alert("There was an error. Please try again.");
-  location.reload();
 }
 
 // Handle button clicks
@@ -608,26 +691,38 @@ function handleButtonClick(e) {
     const isBackButton = buttonText === "back" || e.target.name === "back";
 
     if (isFinishButton) {
-      submitAllAnswers();
+      submitAllAnswers().catch(() => {});
     } else {
-      CourseCustomizer.currentAnswer = null;
+      CourseCustomizer.currentAnswers = {};
     }
   } catch (error) {
     console.error("Error handling button click:", error);
   }
 }
-/**
- * Returns true if at least one question in the properties map has a
- * non-null exercise_type, meaning the quiz contains special (tracked) questions.
- *
- * @param {Object} questionProperties - Map of question_id → { exercise_type, ... }
- * @returns {boolean}
- */
-function allSpecialQuestions(questionProperties) {
-  return Object.values(questionProperties).every(
-    (props) => props && props.exercise_type !== null && props.exercise_type !== undefined,
-  );
+function showInitializationError(message) {
+  try {
+    const existing = document.getElementById("courseCustomizerError");
+    if (existing) {
+      existing.remove();
+    }
+
+    const error = document.createElement("div");
+    error.id = "courseCustomizerError";
+    error.setAttribute("role", "alert");
+    error.textContent = message;
+    error.style.cssText =
+      "background:#b32d2e;color:#fff;padding:10px;margin:10px 0;border-radius:4px;";
+
+    const quizContent = document.querySelector(".wpProQuiz_content");
+    const container = quizContent || document.body;
+    if (container) {
+      container.prepend(error);
+    }
+  } catch (error) {
+    console.error("Error showing initialization error:", error);
+  }
 }
+
 // Main initialization function
 async function init() {
   try {
@@ -642,12 +737,15 @@ async function init() {
     // Set the loaded data to CourseCustomizer
     CourseCustomizer.questionsExerciseProperties = questionProperties;
     //console.log("Question exercies properties", CourseCustomizer.questionsExerciseProperties);
-    
-    if(!allSpecialQuestions(questionProperties)){
-      console.log("Not all special questions, skipping.");
+
+    if (!hasTrackedQuestions(questionProperties)) {
+      console.warn("No tracked quiz questions found; custom handling disabled.");
+      showInitializationError(
+        "Custom answer tracking is unavailable for this quiz.",
+      );
       return;
     }
-    // Disable navigation buttons
+    // Disable navigation buttons only after tracking is known to be available.
     disableAllQuizNavigationButtons();
     // Attach listeners only after data is loaded
     attachQuestionListeners();
@@ -664,6 +762,7 @@ async function init() {
     console.info("Quiz initialization completed successfully");
   } catch (error) {
     console.error("Failed to initialize quiz:", error);
+    showInitializationError("Custom answer tracking failed to initialize.");
     throw error;
   }
 }

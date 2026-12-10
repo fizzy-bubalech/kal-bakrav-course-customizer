@@ -8,12 +8,20 @@ if (!defined("ABSPATH")) {
 class ASTCC_Data_Visualization
 {
     /**
+     * Pinned local Chart.js asset. See src/js/vendor/chart.js/README.md.
+     */
+    private const CHART_JS_VERSION = "3.9.1";
+    private const CHART_JS_PATH = "js/vendor/chart.js/chart.min.js";
+
+    private $database_manager;
+
+    /**
      * Constructor for ASTCC_Data_Visualization class.
      *
      * @param ASTCC_Database_Manager|null $database_manager The database manager instance.
      * @return void
      */
-    public function __construct(ASTCC_Database_Manager $database_manager = null)
+    public function __construct(?ASTCC_Database_Manager $database_manager = null)
     {
         $this->database_manager =
             $database_manager ?? new ASTCC_Database_Manager();
@@ -23,10 +31,6 @@ class ASTCC_Data_Visualization
             "display_user_results_table",
         ]);
         add_action("wp_ajax_get_user_filtered_results", [
-            $this,
-            "get_user_filtered_results",
-        ]);
-        add_action("wp_ajax_nopriv_get_user_filtered_results", [
             $this,
             "get_user_filtered_results",
         ]);
@@ -65,7 +69,9 @@ class ASTCC_Data_Visualization
         $current_week = date("W");
 
         foreach ($data as $exercise_name => $exercise_results) {
-            $is_time = $exercise_results[0]["is_time"] ?? false;
+            $is_time =
+                ($exercise_results[0]["exercise_type"] ?? "") ===
+                ExerciseTypes::TIME->value;
             $chart_data = [];
 
             // Sort results by date
@@ -82,9 +88,7 @@ class ASTCC_Data_Visualization
                     $x_value = intval($week_number) + $day_of_week / 7;
 
                     if ($is_time) {
-                        $minutes = floor(floatval($result["result"]) / 60);
-                        $seconds = fmod(floatval($result["result"]), 60);
-                        $y_value = $minutes + $seconds / 100;
+                        $y_value = intval($result["result"]);
                     } else {
                         $y_value = floatval($result["result"]);
                     }
@@ -115,8 +119,21 @@ class ASTCC_Data_Visualization
             }
         }
 
-        $regular_chart_data_json = json_encode($regular_chart_data);
-        $time_chart_data_json = json_encode($time_chart_data);
+        $json_flags =
+            JSON_HEX_TAG |
+            JSON_HEX_AMP |
+            JSON_HEX_APOS |
+            JSON_HEX_QUOT;
+        $regular_chart_data_json = wp_json_encode(
+            $regular_chart_data,
+            $json_flags
+        );
+        $time_chart_data_json = wp_json_encode($time_chart_data, $json_flags);
+
+        $chart_js_url =
+            plugins_url(self::CHART_JS_PATH, dirname(__FILE__)) .
+            "?ver=" .
+            self::CHART_JS_VERSION;
 
         // Add Canvas for Charts
         $output =
@@ -127,7 +144,9 @@ class ASTCC_Data_Visualization
         // Add Chart.js library and initialize charts
         $output .=
             '
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.0/chart.min.js"></script>
+        <script src="' .
+            esc_url($chart_js_url) .
+            '"></script>
         <script>
         document.addEventListener("DOMContentLoaded", function() {
             var regularCtx = document.getElementById("regularDataChart").getContext("2d");
@@ -194,14 +213,18 @@ class ASTCC_Data_Visualization
                         y: {
                             ticks: {
                                 callback: function(value, index, values) {
-                                    var minutes = Math.floor(value);
-                                    var seconds = Math.round((value - minutes) * 100);
-                                    return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+                                    var total = Math.max(0, Math.floor(value));
+                                    var hours = Math.floor(total / 3600);
+                                    var minutes = Math.floor((total % 3600) / 60);
+                                    var seconds = total % 60;
+                                    return (hours < 10 ? "0" : "") + hours + ":" +
+                                        (minutes < 10 ? "0" : "") + minutes + ":" +
+                                        (seconds < 10 ? "0" : "") + seconds;
                                 }
                             },
                             title: {
                                 display: true,
-                                text: "Time (minutes:seconds)"
+                                text: "Time (HH:MM:SS)"
                             }
                         }
                     }
@@ -307,22 +330,36 @@ class ASTCC_Data_Visualization
                         <div class="wrap user-results-container">
 
                             <div class="tablenav top">
-                                <!-- ... previous filter controls ... -->
+                                <div class="alignleft actions">
+                                    <label for="filter-exercise" class="screen-reader-text">Filter by exercise</label>
+                                    <select id="filter-exercise" name="filter-exercise">
+                                        <option value="">All exercises</option>
+                                        <?php foreach ($exercises as $exercise) : ?>
+                                            <option value="<?php echo esc_attr((string) ($exercise["exercise_id"] ?? "")); ?>">
+                                                <?php echo esc_html((string) ($exercise["exercise_name"] ?? "")); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <label for="search-input" class="screen-reader-text">Search results</label>
+                                    <input type="search" id="search-input" name="search" value="">
+                                    <button type="button" id="apply-filters" class="button">Apply</button>
+                                </div>
                                 <div class="tablenav-pages">
                                     <span class="displaying-num"></span>
                                     <span class="pagination-links">
-                                        <a class="first-page button" href="#">«</a>
-                                        <a class="prev-page button" href="#">‹</a>
+                                        <button type="button" class="first-page button" aria-label="First page">«</button>
+                                        <button type="button" class="prev-page button" aria-label="Previous page">‹</button>
                                         <span class="paging-input">
-                                            <label for="current-page-selector" class="screen-reader-text">Current Page</label>
+                                            <label for="current-page-selector" class="screen-reader-text">Current page</label>
                                             <input class="current-page" id="current-page-selector" type="text" name="paged" value="1" size="1">
                                             <span class="tablenav-paging-text"> of <span class="total-pages"></span></span>
                                         </span>
-                                        <a class="next-page button" href="#">›</a>
-                                        <a class="last-page button" href="#">»</a>
+                                        <button type="button" class="next-page button" aria-label="Next page">›</button>
+                                        <button type="button" class="last-page button" aria-label="Last page">»</button>
                                     </span>
                                 </div>
                             </div>
+                <div id="message-container" class="notice" role="status" aria-live="polite" style="display: none;"></div>
                 <table class="wp-list-table widefat fixed striped" id="user-results-table">
                     <thead>
                         <tr>

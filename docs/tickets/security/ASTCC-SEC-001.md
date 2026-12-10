@@ -1,13 +1,13 @@
 ---
 id: "ASTCC-SEC-001"
 title: "Remove debug logging and PII leaks"
-status: "open"
+status: "done"
 priority: "p0"
 type: "security"
 area: "backend"
 milestone: "security-hardening"
 created: "2026-12-09"
-updated: "2026-12-09"
+updated: "2026-12-10"
 ---
 ## Summary
 Remove debug logging that writes request payloads, answers, nonces, and expression data to the PHP error log.
@@ -33,4 +33,14 @@ Part of P0 security hardening.
 
 ## Work log
 
-<!-- Add dated notes here. -->
+### 2026-12-10
+
+- Removed all 22 first-party `error_log()` calls from request handlers, quiz mapping,
+  expression handling, redirects, database operations, and uninstall.
+- Removed the browser console statement that serialized submitted answers.
+- The only remaining `error_log()` match is third-party vendor build tooling, excluded from
+  the first-party source policy.
+- Promoted the source-policy check into the default suite and broadened it to reject every
+  first-party PHP `error_log()` call.
+- Passed 46 PHPUnit tests with 52 assertions, PHPStan, PHPCS, syntax, and diff checks on
+  host PHP 8.5.13. Staging log verification remains part of the E2E repair work.

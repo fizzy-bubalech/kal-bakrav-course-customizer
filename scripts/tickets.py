@@ -50,6 +50,19 @@ TYPE_PREFIXES = {
     "chore": "TOOL",
 }
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n(.*)$", re.S)
+ROADMAP_SCHEMA_VERSION = 2
+ROADMAP_FILENAME = "roadmap.json"
+TERMINAL_STATUSES = {"done", "wontfix"}
+ELIGIBLE_STATUSES = {"open", "in-progress"}
+RELEASE_CANDIDATE = "candidate"
+RELEASE_NEXT = "next"
+RELEASE_MEMBERSHIPS = {RELEASE_CANDIDATE, RELEASE_NEXT}
+# Only one release can be the live production candidate at a time.
+CURRENT_RELEASES = {RELEASE_CANDIDATE}
+
+
+class RoadmapError(Exception):
+    """Invalid roadmap configuration or ineligible request."""
 
 
 class Ticket:
@@ -332,6 +345,350 @@ def cmd_new(args, root: Path):
     print(path)
 
 
+def _ticket_map(root: Path) -> dict[str, Ticket]:
+    return {ticket.id: ticket for ticket in iter_tickets(root)}
+
+
+def load_roadmap(root: Path, tickets: dict[str, Ticket] | None = None) -> dict:
+    """Load and validate docs/tickets/roadmap.json.
+
+    Validation is intentionally strict: unknown IDs, duplicates, active tickets
+    missing from the order, dependencies outside the order, and cycles all fail.
+    """
+    tickets = tickets if tickets is not None else _ticket_map(root)
+    path = root / ROADMAP_FILENAME
+    if not path.exists():
+        raise RoadmapError(f"missing roadmap config: {path}")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RoadmapError(f"cannot read roadmap config {path}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise RoadmapError(f"roadmap config must be a JSON object: {path}")
+    schema_version = raw.get("schema_version")
+    if schema_version != ROADMAP_SCHEMA_VERSION:
+        raise RoadmapError(
+            f"roadmap schema_version must be {ROADMAP_SCHEMA_VERSION}, got {schema_version!r}"
+        )
+    current_release = raw.get("current_release")
+    if not isinstance(current_release, str) or current_release.strip() not in CURRENT_RELEASES:
+        raise RoadmapError(
+            f"roadmap current_release must be one of: {', '.join(sorted(CURRENT_RELEASES))}; "
+            f"got {current_release!r}"
+        )
+    current_release = current_release.strip()
+    order = raw.get("order")
+    if not isinstance(order, list):
+        raise RoadmapError("roadmap order must be an array")
+
+    entries: list[dict] = []
+    positions: dict[str, int] = {}
+    next_release_started_at: int | None = None
+    for position, entry in enumerate(order, 1):
+        if not isinstance(entry, dict):
+            raise RoadmapError(f"roadmap order entry {position} must be an object")
+        ticket_id = entry.get("id")
+        if not isinstance(ticket_id, str) or not ticket_id.strip():
+            raise RoadmapError(f"roadmap order entry {position} has no valid id")
+        ticket_id = ticket_id.strip()
+        if ticket_id in positions:
+            raise RoadmapError(
+                f"duplicate ticket in roadmap order: {ticket_id} "
+                f"(positions {positions[ticket_id]} and {position})"
+            )
+        release = entry.get("release")
+        if not isinstance(release, str) or release.strip() not in RELEASE_MEMBERSHIPS:
+            raise RoadmapError(
+                f"roadmap release for {ticket_id} must be one of: "
+                f"{', '.join(sorted(RELEASE_MEMBERSHIPS))}; got {release!r}"
+            )
+        release = release.strip()
+        if release == RELEASE_NEXT:
+            if next_release_started_at is None:
+                next_release_started_at = position
+        elif next_release_started_at is not None:
+            raise RoadmapError(
+                f"candidate ticket {ticket_id} appears after the next-release boundary "
+                f"at position {next_release_started_at}"
+            )
+        depends_on = entry.get("depends_on", [])
+        if depends_on is None:
+            depends_on = []
+        if not isinstance(depends_on, list) or any(
+            not isinstance(dep, str) or not dep.strip() for dep in depends_on
+        ):
+            raise RoadmapError(f"roadmap depends_on for {ticket_id} must be an array of ticket IDs")
+        positions[ticket_id] = position
+        entries.append(
+            {
+                "id": ticket_id,
+                "release": release,
+                "depends_on": [dep.strip() for dep in depends_on],
+            }
+        )
+
+    unknown = [entry["id"] for entry in entries if entry["id"] not in tickets]
+    if unknown:
+        raise RoadmapError(f"roadmap references unknown ticket ID(s): {', '.join(unknown)}")
+
+    if not any(entry["release"] == RELEASE_CANDIDATE for entry in entries):
+        raise RoadmapError("roadmap must contain at least one candidate ticket")
+
+    missing_active = sorted(
+        ticket.id
+        for ticket in tickets.values()
+        if ticket.meta.get("status") not in TERMINAL_STATUSES and ticket.id not in positions
+    )
+    if missing_active:
+        raise RoadmapError(f"active ticket(s) missing from roadmap: {', '.join(missing_active)}")
+
+    dependencies = {entry["id"]: entry["depends_on"] for entry in entries}
+    referenced = {dep for deps in dependencies.values() for dep in deps}
+    unknown_deps = sorted(dep for dep in referenced if dep not in tickets)
+    if unknown_deps:
+        raise RoadmapError(f"roadmap references unknown dependency ID(s): {', '.join(unknown_deps)}")
+    unordered_deps = sorted(dep for dep in referenced if dep not in positions)
+    if unordered_deps:
+        raise RoadmapError(
+            f"dependency not present in roadmap order: {', '.join(unordered_deps)}"
+        )
+
+    state: dict[str, int] = {}
+    stack: list[str] = []
+
+    def visit(ticket_id: str) -> None:
+        if state.get(ticket_id) == 2:
+            return
+        if state.get(ticket_id) == 1:
+            cycle_start = stack.index(ticket_id)
+            cycle = stack[cycle_start:] + [ticket_id]
+            raise RoadmapError(f"dependency cycle: {' -> '.join(cycle)}")
+        state[ticket_id] = 1
+        stack.append(ticket_id)
+        for dependency in dependencies[ticket_id]:
+            visit(dependency)
+        stack.pop()
+        state[ticket_id] = 2
+
+    for entry in entries:
+        visit(entry["id"])
+
+    return {
+        "schema_version": schema_version,
+        "current_release": current_release,
+        "order": entries,
+    }
+
+
+def build_roadmap(root: Path) -> tuple[dict, list[dict]]:
+    """Return the validated config and ordered roadmap rows."""
+    tickets = _ticket_map(root)
+    config = load_roadmap(root, tickets)
+    rows: list[dict] = []
+    next_ticket_id: str | None = None
+    for position, entry in enumerate(config["order"], 1):
+        ticket = tickets[entry["id"]]
+        release = entry["release"]
+        status = ticket.meta.get("status", "")
+        unsatisfied = [
+            dependency
+            for dependency in entry["depends_on"]
+            if tickets[dependency].meta.get("status") not in TERMINAL_STATUSES
+        ]
+        if release == RELEASE_NEXT:
+            eligible = False
+            eligibility = status if status in TERMINAL_STATUSES else "next-release"
+        else:
+            eligible = status in ELIGIBLE_STATUSES and not unsatisfied
+            if status in TERMINAL_STATUSES:
+                eligibility = status
+            elif status == "blocked":
+                eligibility = "blocked"
+            elif status == "needs-info":
+                eligibility = "needs-info"
+            elif status not in ELIGIBLE_STATUSES:
+                eligibility = f"status:{status or 'unknown'}"
+            elif unsatisfied:
+                details = ", ".join(
+                    f"{dependency} ({tickets[dependency].meta.get('status', 'unknown')})"
+                    for dependency in unsatisfied
+                )
+                eligibility = f"deps-unmet: {details}"
+            elif next_ticket_id is None:
+                eligibility = "next"
+                next_ticket_id = ticket.id
+            else:
+                eligibility = "ready"
+        row = {
+            **ticket.as_dict(),
+            "release": release,
+            "production_candidate": release == RELEASE_CANDIDATE,
+            "order": position,
+            "depends_on": entry["depends_on"],
+            "unsatisfied_dependencies": unsatisfied,
+            "eligible": eligible,
+            "eligibility": eligibility,
+        }
+        rows.append(row)
+    candidate_rows = [row for row in rows if row["release"] == RELEASE_CANDIDATE]
+    config["production_candidate_ready"] = bool(candidate_rows) and all(
+        row["status"] in TERMINAL_STATUSES for row in candidate_rows
+    )
+    return config, rows
+
+
+def _candidate_rows(rows: list[dict]) -> list[dict]:
+    return [row for row in rows if row["release"] == RELEASE_CANDIDATE]
+
+
+def _next_release_rows(rows: list[dict]) -> list[dict]:
+    return [row for row in rows if row["release"] == RELEASE_NEXT]
+
+
+def print_roadmap_section(title: str, rows: list[dict]) -> None:
+    print(f"\n{title}")
+    if not rows:
+        print("  (none)")
+        return
+    headers = ["ORDER", "ELIGIBILITY", "STATUS", "P", "ID", "TITLE"]
+    table = [
+        [
+            str(row["order"]),
+            row["eligibility"],
+            row["status"],
+            row["priority"],
+            row["id"],
+            row["title"],
+        ]
+        for row in rows
+    ]
+    widths = [max(len(str(row[i])) for row in [headers, *table]) for i in range(len(headers))]
+    fmt = "  ".join(f"{{:{w}}}" for w in widths)
+    print(fmt.format(*headers))
+    print(fmt.format(*["-" * width for width in widths]))
+    for row in table:
+        print(fmt.format(*row))
+
+
+def cmd_roadmap(args, root: Path):
+    try:
+        config, rows = build_roadmap(root)
+    except RoadmapError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    candidate_rows = _candidate_rows(rows)
+    next_release_rows = _next_release_rows(rows)
+    if args.validate:
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "ok": True,
+                        "schema_version": config["schema_version"],
+                        "current_release": config["current_release"],
+                        "production_candidate_ready": config["production_candidate_ready"],
+                        "candidate_tickets": len(candidate_rows),
+                        "next_release_tickets": len(next_release_rows),
+                    }
+                )
+            )
+        else:
+            print(
+                f"roadmap OK: {len(rows)} ticket(s), schema_version={config['schema_version']}, "
+                f"current_release={config['current_release']}, "
+                f"candidate={len(candidate_rows)}, next={len(next_release_rows)}"
+            )
+        return
+    next_ticket = next((row for row in candidate_rows if row["eligibility"] == "next"), None)
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "schema_version": config["schema_version"],
+                    "current_release": config["current_release"],
+                    "production_candidate_ready": config["production_candidate_ready"],
+                    "next": next_ticket["id"] if next_ticket else None,
+                    "candidate_tickets": candidate_rows,
+                    "next_release_tickets": next_release_rows,
+                    "tickets": rows,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+        return
+    print_roadmap_section("PRODUCTION RELEASE CANDIDATE (current_release)", candidate_rows)
+    print_roadmap_section("NEXT RELEASE (locked until candidate ships)", next_release_rows)
+    if config["production_candidate_ready"]:
+        print("\nproduction candidate ready: all candidate tickets are done or wontfix")
+        print("next: none — ship the production candidate before starting next-release work")
+    else:
+        print(f"\nnext: {next_ticket['id'] if next_ticket else 'none eligible'}")
+
+
+def cmd_next(args, root: Path):
+    try:
+        config, rows = build_roadmap(root)
+    except RoadmapError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    candidate_rows = _candidate_rows(rows)
+    next_release_rows = _next_release_rows(rows)
+    row = next((item for item in candidate_rows if item["eligibility"] == "next"), None)
+    if row is None:
+        if config["production_candidate_ready"]:
+            if args.json:
+                print(
+                    json.dumps(
+                        {
+                            "schema_version": config["schema_version"],
+                            "current_release": config["current_release"],
+                            "status": "production-candidate-ready",
+                            "ticket": None,
+                            "next_release": [
+                                {
+                                    "id": item["id"],
+                                    "status": item["status"],
+                                    "eligibility": item["eligibility"],
+                                }
+                                for item in next_release_rows
+                            ],
+                        },
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                print("production release candidate ready")
+                print("All candidate tickets are done or wontfix.")
+                print("No next-release ticket selected. Ship the candidate, then advance current_release.")
+            return
+        raise SystemExit("error: no eligible candidate ticket in roadmap")
+    start_command = f"python3 scripts/tickets.py start {row['id']}"
+    show_command = f"python3 scripts/tickets.py show {row['id']}"
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "schema_version": config["schema_version"],
+                    "current_release": config["current_release"],
+                    "status": "next-candidate-ticket",
+                    "ticket": row,
+                    "start": start_command,
+                    "show": show_command,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+        return
+    print(row["id"])
+    print("release: candidate (production release candidate)")
+    print(f"priority: {row['priority']}")
+    print(f"title: {row['title']}")
+    print(f"path: {row['path']}")
+    print(f"start: {start_command}")
+    print(f"show: {show_command}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Local Markdown ticket CLI")
     parser.add_argument("--root", type=Path, default=ROOT, help=f"ticket root (default: {ROOT})")
@@ -372,6 +729,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("index", help="regenerate INDEX.md")
     p.set_defaults(func=cmd_index)
+
+    p = sub.add_parser("roadmap", help="show the declarative ticket roadmap")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--validate", action="store_true", help="validate roadmap.json and exit")
+    p.set_defaults(func=cmd_roadmap)
+
+    p = sub.add_parser("next", help="show the first eligible ticket in roadmap order")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_next)
 
     p = sub.add_parser("new", help="create a new ticket")
     p.add_argument("title")

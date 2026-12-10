@@ -29,9 +29,3 @@ $report_request_url = admin_url('admin-post.php')
         <?php submit_button('Generate Report', 'primary', 'generate_report'); ?>
 
 </div>
-
-<script src="https://cdn.jsdelivr.net/npm/dual-listbox/dist/dual-listbox.min.js"></script>
-<link
-    href="https://cdn.jsdelivr.net/npm/dual-listbox/dist/dual-listbox.css"
-    rel="stylesheet"
-/>
