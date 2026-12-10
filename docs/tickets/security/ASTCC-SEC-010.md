@@ -56,3 +56,11 @@ handlers. They do not protect content or URLs when they are treated as authoriza
   staging quiz and `e2e_student` fixture, restores `_sfwd-quizzes`, and tests the pre-render
   decision plus the no-script shortcode fallback. The exiting `template_redirect` path is
   verified by the direct-browser staging check.
+- PHP 8.3 integration passed: 65 tests, 334 assertions.
+- Direct no-JavaScript staging browser proof used a course-linked `sfwd-lesson` containing a
+  protected marker and `required_quiz` quiz ID `14339`. The final URL exactly matched
+  `get_permalink(14339)`, the response was HTTP 200, and the protected marker was absent.
+- A first unlinked fixture redirected to `/courses` and was rejected as invalid proof, not
+  counted.
+- Both temporary lessons were deleted and no learner-facing page was kept. Only staging test
+  fixtures were touched; public production content is unchanged.
