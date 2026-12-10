@@ -20,25 +20,10 @@ final class LatestResultTest extends IntegrationTestCase
     {
         parent::setUp();
 
-        $user = get_user_by('login', 'e2e_student');
-        if (!$user) {
-            $this->markTestSkipped('e2e_student fixture user is missing');
-        }
-
-        $this->userId = (int) $user->ID;
+        $this->userId = (int) $this->requireFixtureUser('e2e_student')->ID;
         wp_set_current_user($this->userId);
         $this->manager = new ASTCC_Database_Manager();
         $this->exerciseId = $this->createFixtureExercise('fixture_latest_' . wp_generate_password(6, false));
-    }
-
-    protected function tearDown(): void
-    {
-        global $wpdb;
-
-        $wpdb->delete($wpdb->prefix . 'results', ['exercise_id' => $this->exerciseId], ['%d']);
-        $this->deleteFixtureExercise($this->exerciseId);
-
-        parent::tearDown();
     }
 
     private function insertResult(string $value, string $date): int

@@ -19,21 +19,7 @@ final class UserResultsTableRenderTest extends IntegrationTestCase
     {
         parent::setUp();
 
-        $user = get_user_by('login', 'e2e_student');
-        if (!$user) {
-            $this->markTestSkipped('e2e_student fixture user is missing');
-        }
-
-        wp_set_current_user((int) $user->ID);
-    }
-
-    protected function tearDown(): void
-    {
-        if ($this->exerciseId > 0) {
-            $this->deleteFixtureExercise($this->exerciseId);
-        }
-
-        parent::tearDown();
+        wp_set_current_user((int) $this->requireFixtureUser('e2e_student')->ID);
     }
 
     public function test_renders_filter_search_message_and_pagination_controls(): void

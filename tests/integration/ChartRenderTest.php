@@ -15,15 +15,6 @@ final class ChartRenderTest extends IntegrationTestCase
 {
     private int $exerciseId = 0;
 
-    protected function tearDown(): void
-    {
-        if ($this->exerciseId > 0) {
-            $this->deleteFixtureExercise($this->exerciseId);
-        }
-
-        parent::tearDown();
-    }
-
     public function test_adversarial_exercise_name_is_encoded_and_chart_is_local(): void
     {
         $attack = '</script><script>alert(1)</script>';

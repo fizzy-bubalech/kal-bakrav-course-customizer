@@ -27,11 +27,7 @@ final class RequiredQuizAccessTest extends IntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $user = get_user_by('login', 'e2e_student');
-        if (!$user) {
-            $this->markTestSkipped('e2e_student fixture user is required');
-        }
-        $this->studentId = (int) $user->ID;
+        $this->studentId = (int) $this->requireFixtureUser('e2e_student')->ID;
         $this->originalQuizProgress = get_user_meta(
             $this->studentId,
             '_sfwd-quizzes',

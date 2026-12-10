@@ -198,17 +198,22 @@ final class SourcePolicyTest extends TestCase
      */
     public function test_migrations_do_not_run_on_every_request(): void
     {
-        $hits = [];
-        foreach ($this->sources() as $file => $contents) {
-            foreach (['__construct', 'init_hooks'] as $method) {
-                $body = $this->methodBody($contents, $method);
-                if (preg_match_all('/(?:->|::)\s*(add_min_max_columns|add_exercise_type_column|add_exercise_description_column|change_result_datatype_in_result_table|custom_create_db_tables|install_or_upgrade_schema)\s*\(/', $body)) {
-                    $hits[$file][] = "in {$method}()";
-                }
-            }
-        }
+        $main = (string) file_get_contents(dirname(__DIR__, 2) . '/src/course-customizer-php8.1.php');
+        $init = $this->methodBody($main, 'init_hooks');
+        $this->assertNotSame('', $init, 'init_hooks() must exist so this guard cannot pass vacuously.');
+        $this->assertDoesNotMatchRegularExpression(
+            '/(?:->|::)\s*(?:add_min_max_columns|add_exercise_type_column|add_exercise_description_column|change_result_datatype_in_result_table|custom_create_db_tables|install_or_upgrade_schema)\s*\(/',
+            $init,
+            'Migrating schema from init_hooks() runs on every request.'
+        );
 
-        $this->assertSame([], $hits, 'Migration calls ran during request initialization: ' . json_encode($hits, JSON_PRETTY_PRINT));
+        $manager = (string) file_get_contents(
+            dirname(__DIR__, 2) . '/src/includes/class-astcc-database-manager.php'
+        );
+        $upgrade = $this->methodBody($manager, 'run_schema_upgrade');
+        $this->assertNotSame('', $upgrade, 'The versioned schema upgrade must exist.');
+        $this->assertMatchesRegularExpression('/custom_create_db_tables\s*\(/', $upgrade);
+        $this->assertMatchesRegularExpression('/ensure_required_indexes\s*\(/', $upgrade);
     }
 
     /**
@@ -245,13 +250,128 @@ final class SourcePolicyTest extends TestCase
         $this->assertStringNotContainsString('UNIQUE KEY astcc_exercises_name', $body);
     }
 
+    /** @return list<string> complete calls to a global function */
+    private function functionCalls(string $contents, string $function): array
+    {
+        $calls = [];
+        $offset = 0;
+        $pattern = '/\b' . preg_quote($function, '/') . '\s*\(/';
+
+        while (preg_match($pattern, $contents, $match, PREG_OFFSET_CAPTURE, $offset)) {
+            $start = $match[0][1];
+            $open = strpos($contents, '(', $start);
+            if ($open === false) {
+                break;
+            }
+
+            $depth = 0;
+            $length = strlen($contents);
+            for ($index = $open; $index < $length; $index++) {
+                if ($contents[$index] === '(') {
+                    $depth++;
+                    continue;
+                }
+                if ($contents[$index] !== ')') {
+                    continue;
+                }
+                $depth--;
+                if ($depth === 0) {
+                    $calls[] = substr($contents, $start, $index - $start + 1);
+                    $offset = $index + 1;
+                    continue 2;
+                }
+            }
+
+            break;
+        }
+
+        return $calls;
+    }
+
+    /** @return list<string> top-level arguments inside a call */
+    private function callArguments(string $call): array
+    {
+        $open = strpos($call, '(');
+        if ($open === false) {
+            return [];
+        }
+        $arguments = substr($call, $open + 1, -1);
+
+        $parts = [];
+        $current = '';
+        $depth = 0;
+        $quote = null;
+        $escaped = false;
+        $length = strlen($arguments);
+        for ($index = 0; $index < $length; $index++) {
+            $character = $arguments[$index];
+
+            if ($quote !== null) {
+                $current .= $character;
+                if ($escaped) {
+                    $escaped = false;
+                } elseif ($character === '\\') {
+                    $escaped = true;
+                } elseif ($character === $quote) {
+                    $quote = null;
+                }
+                continue;
+            }
+
+            if ($character === '"' || $character === "'") {
+                $quote = $character;
+                $current .= $character;
+                continue;
+            }
+            if (str_contains('([{', $character)) {
+                $depth++;
+                $current .= $character;
+                continue;
+            }
+            if (str_contains(')]}', $character)) {
+                $depth--;
+                $current .= $character;
+                continue;
+            }
+            if ($character === ',' && $depth === 0) {
+                $parts[] = trim($current);
+                $current = '';
+                continue;
+            }
+
+            $current .= $character;
+        }
+
+        if ($current !== '' || $parts !== []) {
+            $parts[] = trim($current);
+        }
+
+        return $parts;
+    }
+
     /**
      * ASTCC-SEC-007: the per-user redirect option must not autoload.
+     *
+     * WordPress defaults update_option() to autoload=true, so a correct fix either
+     * stops using an option or passes an explicit false third argument.
      */
     #[Group('known-bug')]
     public function test_redirect_option_disables_autoload(): void
     {
-        $hits = $this->findMatches("/update_option\\s*\\(\\s*'quiz_completion_redirect_'/");
+        $hits = [];
+        foreach ($this->sources() as $file => $contents) {
+            foreach ($this->functionCalls($contents, 'update_option') as $call) {
+                $arguments = $this->callArguments($call);
+                if (!isset($arguments[0]) || !preg_match('/^[\'\"]quiz_completion_redirect_/', $arguments[0])) {
+                    continue;
+                }
+
+                $autoload = strtolower($arguments[2] ?? 'true');
+                if ($autoload !== 'false') {
+                    $hits[$file][] = $call;
+                }
+            }
+        }
 
         $this->assertSame([], $hits, 'Redirect option stored with autoload: ' . json_encode($hits, JSON_PRETTY_PRINT));
     }
@@ -291,14 +411,22 @@ final class SourcePolicyTest extends TestCase
     }
 
     /**
-     * ASTCC-BUG-013: deleting an exercise must confirm the affected result count.
+     * ASTCC-BUG-013: deleting an exercise must check the affected result count
+     * before it deletes the row. A helper whose name contains "count" is allowed,
+     * so a correct refactor is not rejected by the shape of the source.
      */
     #[Group('known-bug')]
     public function test_delete_exercise_checks_dependent_results(): void
     {
-        $hits = $this->findMatches('/function\s+delete_exercise\s*\([^)]*\)\s*\{(?:(?!COUNT\s*\(|get_var).){0,400}?delete/s');
+        $path = dirname(__DIR__, 2) . '/src/includes/class-astcc-database-manager.php';
+        $body = $this->methodBody((string) file_get_contents($path), 'delete_exercise');
 
-        $this->assertSame([], $hits, 'delete_exercise cascades without checking: ' . json_encode($hits, JSON_PRETTY_PRINT));
+        $this->assertNotSame('', $body, 'delete_exercise() is missing.');
+        $this->assertMatchesRegularExpression(
+            '/(?:COUNT\s*\(|get_var\s*\(|[a-z_]*count[a-z_]*\s*\()/i',
+            $body,
+            'delete_exercise() must check dependent results before deleting.'
+        );
     }
 
     /**

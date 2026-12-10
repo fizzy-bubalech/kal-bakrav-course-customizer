@@ -13,12 +13,7 @@ final class QuizQuestionMapTest extends IntegrationTestCase
 
     private function student(): int
     {
-        $user = get_user_by('login', 'e2e_student');
-        if (!$user) {
-            $this->markTestSkipped('e2e_student fixture user is missing');
-        }
-
-        return (int) $user->ID;
+        return (int) $this->requireFixtureUser('e2e_student')->ID;
     }
 
     /** @return array<string, mixed> */

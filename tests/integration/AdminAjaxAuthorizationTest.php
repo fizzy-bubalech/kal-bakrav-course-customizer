@@ -32,12 +32,7 @@ final class AdminAjaxAuthorizationTest extends IntegrationTestCase
 
     private function fixtureUser(string $login): int
     {
-        $user = get_user_by('login', $login);
-        if (!$user) {
-            $this->markTestSkipped("{$login} fixture user is missing");
-        }
-
-        return (int) $user->ID;
+        return (int) $this->requireFixtureUser($login)->ID;
     }
 
     /** @return array<string, mixed> */

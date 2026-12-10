@@ -65,7 +65,7 @@ Total: 45
 | ID | P | Type | Area | Status | Title |
 |---|---|---|---|---|---|
 | [ASTCC-TOOL-001](tooling/ASTCC-TOOL-001.md) | p1 | chore | ci | open | Untrack vendor/composer.phar and add .gitignore |
-| [ASTCC-TOOL-002](tooling/ASTCC-TOOL-002.md) | p1 | chore | ci | open | Add CI gates, tests, linting, and dependency requirements |
+| [ASTCC-TOOL-002](tooling/ASTCC-TOOL-002.md) | p1 | chore | ci | in-progress | Add CI gates, tests, linting, and dependency requirements |
 | [ASTCC-TOOL-004](tooling/ASTCC-TOOL-004.md) | p1 | chore | ci | done | Replace destructive dev2main with merge-based release and document branch workflow |
 | [ASTCC-TOOL-005](tooling/ASTCC-TOOL-005.md) | p1 | chore | backend | done | Pin plugin to PHP 8.3 to match production |
 | [ASTCC-TOOL-006](tooling/ASTCC-TOOL-006.md) | p1 | chore | ci | done | Build local ddev staging that matches production |

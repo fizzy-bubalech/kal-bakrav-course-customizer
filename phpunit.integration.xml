@@ -4,9 +4,9 @@
          bootstrap="tests/integration/bootstrap.php"
          colors="true"
          cacheDirectory=".phpunit.integration.cache"
-         failOnWarning="false"
-         failOnNotice="false"
-         failOnDeprecation="false">
+         failOnWarning="true"
+         failOnNotice="true"
+         failOnDeprecation="true">
     <testsuites>
         <testsuite name="integration">
             <directory>tests/integration</directory>

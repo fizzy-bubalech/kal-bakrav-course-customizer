@@ -2,32 +2,75 @@
 
 Contract source of truth: the maintainer's answers recorded in this session.
 Assertions encode intent, not current behaviour. Tests for known bugs are grouped
-`known-bug` and excluded from the default run.
+`known-bug` and excluded from the default run. A green host run does not prove the
+staging integration or E2E suite ran; those layers need a configured site.
 
 ## Layers
 
 | Layer | Command | Needs |
 |---|---|---|
-| Unit | `./tests/vendor/bin/phpunit` | PHP 8.3+, nothing else |
-| Frontend JS | `npm run test:js` | Node 22+, no install step |
-| Known bugs | `./tests/vendor/bin/phpunit --group known-bug` | same; failures are expected |
-| Fuzz (fast) | `php tests/fuzz/fuzz.php` | same |
-| Fuzz (long) | `php tests/fuzz/fuzz.php --iterations=1000000` | same |
-| E2E | `npx playwright test` | ddev staging + `playwright/.env` |
-| Syntax | `ddev exec php -l <changed file>` | ddev running |
-| PHPStan | `./tests/vendor/bin/phpstan analyse --memory-limit=1G` | tests vendor |
-| PHPCS | `./tests/vendor/bin/phpcs --standard=phpcs.xml.dist -n` | tests vendor |
-| Source policy | `./tests/vendor/bin/phpunit --group known-bug` | tests vendor |
-| Integration | `ddev exec bash tests/integration/run.sh` | staging site running |
+| Unit + static | `just test-unit` | PHP 8.3+, tests vendor |
+| Frontend JS | `just test-node` | Node 22+, no install step |
+| Python tooling | `just test-python` | Python 3 |
+| Roadmap | `just test-roadmap` | Python 3 |
+| PHPStan / PHPCS | `just test-static` | tests vendor |
+| Fuzz (fast) | `just test-fuzz` | PHP 8.3+ |
+| Fuzz (long) | `php tests/fuzz/fuzz.php --iterations=1000000` | PHP 8.3+ |
+| Known bugs | `just test-known-bugs` | tests vendor; failures must match ticket list |
+| Integration | `just test-integration` | ddev staging running |
+| E2E | `just test-e2e` | ddev staging + `playwright/.env` |
 | Accessibility | `npx playwright test --project=student-desktop a11y` | staging + auth |
+| Release archive | `just release-verify <zip>` | PHP 8.3+, unzip |
+| Host checks | `just test` | all host-only prerequisites above |
 
 Install once:
 
 ```bash
 php src/composer.phar install --working-dir=tests
-npm install
+npm ci
 npx playwright install chromium
 ```
+
+Source dependency checks used by CI:
+
+```bash
+composer validate --strict --no-check-publish --working-dir=src
+composer audit --locked --no-interaction --working-dir=src
+npm audit --audit-level=high
+```
+
+## CI gates
+
+`.github/workflows/tests.yml` runs the default host checks on `ubuntu-latest`:
+PHP syntax, source `composer validate` and `composer audit`, Node tests and `npm audit`,
+Python ticket tests, roadmap validation, PHPStan, PHPCS, PHPUnit, the known-bug ticket
+contract, coverage output without a fake threshold, and both fuzz settings.
+The default suite excludes the `known-bug` group, but CI still runs that group through
+`tests/scripts/run-known-bugs.sh`. The script fails on an unexpected failure, a skipped
+known-bug test, a known-bug test that unexpectedly passes, or a crash. It is not masked
+with `|| true`.
+
+The integration and E2E jobs cannot run on `ubuntu-latest` because they need the real
+ddev staging site, `newgrp`, and Playwright auth. They are explicit self-hosted opt-ins:
+
+| Variable | Enables | Runner requirements |
+|---|---|---|
+| `INTEGRATION_CI_ENABLED=true` | Integration job | `[self-hosted, linux]`, PHP 8.3+, staging `WP_ROOT` in `INTEGRATION_WP_ROOT` |
+| `E2E_CI_ENABLED=true` | Playwright job | `[self-hosted, linux]`, Node 22+, ddev, `newgrp docker`, staging secrets/vars below |
+
+When either variable is `true`, a preflight step fails if the required environment or
+credentials are missing. A skipped opt-in job is visible in the workflow; it is not
+reported as a passing staging run. Do not put credentials in repository files or logs.
+The E2E job reads `E2E_STUDENT_USER`, `E2E_STUDENT_PASS`, `E2E_ADMIN_USER`, and
+`E2E_ADMIN_PASS` from secrets, and the base URL, quiz path, exercise IDs, report exercise
+list, allowed hosts, and fixture users from repository variables.
+
+Integration and E2E share one staging database. E2E depends on the integration job and
+runs only when integration succeeded or was intentionally disabled, so the two suites
+never mutate staging concurrently.
+
+If no self-hosted runner is configured, leave both opt-ins false and run the equivalent
+commands locally. Use the final RC checklist below before a production release.
 
 ## AJAX permission policy
 
@@ -49,7 +92,7 @@ intent; it is not authorization.
 ## Destructive-test safety
 
 Integration, fixture, snapshot, and Playwright database helpers mutate a real WordPress site.
-They now stop before WordPress loads or SQL executes unless all required safety settings pass:
+They stop before WordPress loads or SQL executes unless all required safety settings pass:
 
 - `ASTCC_ALLOW_DESTRUCTIVE_TESTS=1`
 - `WP_ENVIRONMENT_TYPE=local` or `staging`
@@ -107,19 +150,31 @@ Runs inside the ddev web container against the real WordPress, MariaDB, and Lear
 not the WP test library. This gives production parity (PHP 8.3, object cache, real
 tables) at the cost of touching the staging database.
 
+`phpunit.integration.xml` treats warnings, notices, and deprecations as failures. The
+bootstrap also requires the `e2e_student` and `e2e_admin` fixture users; a missing
+fixture fails the run instead of skipping tests.
+
 ```bash
 cd ~/Projects/kalbakrav.co.il
-ddev exec bash -lc 'ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging \
+ddev exec bash -lc 'REPO=/home/ast/Projects/kal-bakrav-course-customizer \
+  ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging \
   bash /home/ast/Projects/kal-bakrav-course-customizer/tests/integration/run.sh'
-ddev exec bash -lc 'ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging \
+ddev exec bash -lc 'REPO=/home/ast/Projects/kal-bakrav-course-customizer \
+  ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging \
   bash /home/ast/Projects/kal-bakrav-course-customizer/tests/integration/run.sh --group known-bug'
 ```
 
 Covers: environment sanity, table existence, `add_exercise` column persistence,
 `update_exercise_min`, `add_column` idempotency, versioned schema upgrade and
 no per-request schema queries (BUG-004), malformed `quizData`, foreign question ids,
-and latest-result selection including the date tiebreak. It creates and deletes its
-own fixture exercises and result rows.
+latest-result selection including the date tiebreak, and a real PhpSpreadsheet workbook
+round trip in [`tests/integration/ReportsTest.php`](integration/ReportsTest.php).
+
+`IntegrationTestCase` tracks every exercise it creates and removes its result rows and the
+exercise in `tearDown()`, so a failing test cannot leak a new fixture. Older fixtures from
+before this tracking are not bulk-deleted by the test suite. See
+[`integration/STALE-FIXTURES.md`](integration/STALE-FIXTURES.md) for the read-only audit
+query; the main session inspects and deletes any real leakage on staging.
 
 Fixtures and snapshots:
 
@@ -139,18 +194,63 @@ E2E_RESET_SNAPSHOT=1 npx playwright test   # restore before a run
 - `tests/static/SourcePolicyTest.php` encodes rules as tests: no request logging, no
   debug HTML comments, no `nopriv` AJAX, qualified `WP_Error`,
   no per-request migrations, no autoloaded redirect option, stateful activation notice,
-  dependency-checked exercise delete, opt-in uninstall. Each is grouped `known-bug`
-  with its ticket until fixed.
+  dependency-checked exercise delete, opt-in uninstall. Tests without a live-behaviour
+  equivalent are grouped `known-bug` with their ticket until fixed.
 
 ## Known-bug tests
 
-`phpunit.xml.dist` excludes the `known-bug` group. Run it explicitly to see what
-is still broken; every such test names its ticket in a `@see` annotation. A fix is
-done when the test starts passing and the group annotation can be removed.
+`phpunit.xml.dist` excludes the `known-bug` group. Run `just test-known-bugs` to execute it
+and validate the expected-failure contract. Every such test names its ticket in a `@see`
+annotation. A fix is done when the test starts passing and the group annotation can be
+removed. Do not add a test to the expected list just to make CI green.
 
 Fuzz crashes are baselined in `tests/fuzz/known-crashes.txt`, one signature per
 line with the owning ticket in a comment. Remove entries as tickets are fixed; an
 unlisted crash fails the run.
+
+## Release verification
+
+The tag workflow calls the test workflow first. The release job cannot publish when any
+test preflight job fails. After building the ZIP it unpacks the artifact and runs
+`tests/release/verify-archive.sh`, which checks:
+
+- the required plugin, admin, JS, vendor, README, and LICENSE files exist;
+- development files did not leak into the archive;
+- Composer autoload loads PhpSpreadsheet and ExpressionLanguage;
+- every PHP file in the artifact passes `php -l`.
+
+The workflow cannot run a real WordPress activation on `ubuntu-latest`. For a release
+candidate, run the optional staging activation smoke manually:
+
+```bash
+ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging \
+  WP_ROOT=/var/www/html/public_html \
+  ASTCC_EXPECTED_WP_ROOT=/var/www/html/public_html \
+  ASTCC_TEST_ALLOWED_HOSTS=kalbakrav-co-il.ddev.site \
+  bash tests/release/activation-smoke.sh course-customizer-php8.1.zip
+```
+
+Override `ASTCC_ORIGINAL_PLUGIN` when the staging active plugin basename differs from
+`course-customizer-php8.1/course-customizer-php8.1.php`.
+
+Activation smoke lifecycle:
+
+1. Before writing, it checks the destructive-test opt-in, root, environment, archive, the
+   shared `require-staging.php` host allow-list, and the active plugin list.
+2. It finds the original plugin in `wp plugin list --status=active`, deactivates it, copies
+   the artifact to a unique plugin folder, activates it, and verifies it is active.
+3. On every exit path, cleanup first reactivates the original plugin (using
+   `--skip-plugins` so the still-active artifact is not loaded), then deactivates the
+   artifact, then removes the copied folder and temp directory.
+4. A failed original reactivation is reported and makes the script exit non-zero. Cleanup
+   never reports success while the original plugin is inactive. It touches only the
+   original plugin and its own artifact folder; other plugins are not removed.
+5. The source test `tests/unit/ReleaseScriptsTest.php` checks shell syntax and the
+   lifecycle ordering without a live site.
+
+Report downloads are verified as real XLSX ZIP containers by signature and workbook
+entries, not only by filename. The integration workbook round trip is the authoritative
+content check.
 
 ## E2E notes
 
@@ -174,7 +274,24 @@ Observed quiz DOM (LearnDash 4.22 + Elementor quiz widget, staging quiz 14339):
 - Auth is generated by `playwright/global-setup.ts` against the real login form.
 - Assertions hit the database through `ddev wp db query`, so a passing UI test
   also proves the row exists.
-- Specs skip themselves when their environment variables are missing.
+- COUNT and TIME specs assert the exact stored value from `E2E_COUNT_ANSWER` and the
+  parsed `E2E_TIME_ANSWER`. The repeated-attempt spec performs two real submissions,
+  records two distinct `submission_id` values, and asserts `before + 2`.
+- The debug-log spec compares byte offsets and checks the appended content for old PII
+  markers instead of counting only `course-customizer` lines.
+- Specs for optional pages skip themselves when their environment variables are missing.
+  The CI E2E job preflights all required values before Playwright starts.
 - Prod E2E is intentionally not automated. Prod verification stays human.
 - Selectors were written from the plugin and LearnDash markup. Calibrate with
   `npx playwright codegen` if LearnDash changes its DOM.
+
+## Final RC checklist without a self-hosted runner
+
+1. Start local ddev staging and confirm the plugin symlink points at this checkout.
+2. Seed `e2e_student` and `e2e_admin`, then run `just test`, `just test-known-bugs`.
+3. Run `just test-integration` with `ASTCC_ALLOW_DESTRUCTIVE_TESTS=1`.
+4. Load `playwright/.env` and run `just test-e2e`; keep the auth artifacts local.
+5. Build the release ZIP, run `just release-verify <zip>`, then run the staging activation
+   smoke above.
+6. Confirm no destructive command ran against production and no credential was written
+   to the repository, ticket, or CI log.

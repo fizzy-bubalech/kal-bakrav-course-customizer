@@ -24,11 +24,8 @@ final class AdminResultsEntryTest extends IntegrationTestCase
     {
         parent::setUp();
 
-        $admin = get_user_by('login', 'e2e_admin');
-        $student = get_user_by('login', 'e2e_student');
-        if (!$admin || !$student) {
-            $this->markTestSkipped('e2e_admin and e2e_student fixture users are required');
-        }
+        $admin = $this->requireFixtureUser('e2e_admin');
+        $student = $this->requireFixtureUser('e2e_student');
 
         $this->adminId = (int) $admin->ID;
         $this->studentId = (int) $student->ID;
@@ -54,20 +51,10 @@ final class AdminResultsEntryTest extends IntegrationTestCase
 
     protected function tearDown(): void
     {
-        global $wpdb;
-
         try {
-            foreach ($this->exercises as $exerciseId) {
-                $wpdb->delete(
-                    $wpdb->prefix . 'results',
-                    ['exercise_id' => $exerciseId],
-                    ['%d']
-                );
-                $this->deleteFixtureExercise($exerciseId);
-            }
-        } finally {
             unset($GLOBALS['wp_settings_errors']);
             wp_set_current_user(0);
+        } finally {
             parent::tearDown();
         }
     }

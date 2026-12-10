@@ -1,5 +1,5 @@
 import { completeQuiz, expect, openQuiz, requireAuth, test } from '../../helpers/quiz';
-import { countResults, latestResult, pluginLogLineCount, purgeResults, resetQuizAttempts } from '../../helpers/db';
+import { countResults, debugLogSince, debugLogSize, latestResult, purgeResults, resetQuizAttempts } from '../../helpers/db';
 
 /**
  * Intended behaviour (maintainer, 2026-12-09):
@@ -9,6 +9,28 @@ import { countResults, latestResult, pluginLogLineCount, purgeResults, resetQuiz
  * - TIME answers come from the minute/second boxes and are stored as seconds
  * - TEXT answers are stored with tags stripped
  */
+
+function expectedCountResult(): number {
+  const value = Number((process.env.E2E_COUNT_ANSWER ?? '20').trim());
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error('E2E_COUNT_ANSWER must be a non-negative integer');
+  }
+  return value;
+}
+
+function expectedTimeSeconds(): number {
+  const parts = (process.env.E2E_TIME_ANSWER ?? '7:30').split(':').map((part) => Number(part));
+  if (parts.some((part) => !Number.isInteger(part) || part < 0)) {
+    throw new Error('E2E_TIME_ANSWER must be MM:SS or HH:MM:SS');
+  }
+  if (parts.length === 2) {
+    return parts[0] * 60 + parts[1];
+  }
+  if (parts.length === 3) {
+    return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  throw new Error('E2E_TIME_ANSWER must be MM:SS or HH:MM:SS');
+}
 
 test.describe('student quiz flow', () => {
   test.afterAll(() => {
@@ -41,11 +63,11 @@ test.describe('student quiz flow', () => {
 
     await expect
       .poll(() => countResults(user as string, exerciseId as string), { timeout: 30_000 })
-      .toBeGreaterThan(before);
+      .toBe(before + 1);
 
     const latest = latestResult(user as string, exerciseId as string);
     expect(latest, 'result row missing after submit').not.toBeNull();
-    expect(Number(latest?.result)).toBeGreaterThanOrEqual(0);
+    expect(Number(latest?.result)).toBe(expectedCountResult());
   });
 
   test('TIME answer from the minute/second boxes is stored as seconds', async ({ page }) => {
@@ -63,12 +85,12 @@ test.describe('student quiz flow', () => {
 
     await expect
       .poll(() => countResults(user as string, exerciseId as string), { timeout: 30_000 })
-      .toBeGreaterThan(before);
+      .toBe(before + 1);
 
     const latest = latestResult(user as string, exerciseId as string);
     expect(latest).not.toBeNull();
-    // 1:30 must be stored as 90 seconds, never as a string or a coerced integer.
-    expect(Number(latest?.result)).toBeGreaterThanOrEqual(60);
+    // The minute and second boxes must be stored as the exact total seconds.
+    expect(Number(latest?.result)).toBe(expectedTimeSeconds());
   });
 
   test('invalid answer keeps submission locked and writes nothing', async ({ page }) => {
@@ -94,29 +116,62 @@ test.describe('student quiz flow', () => {
     expect(countResults(user as string, exerciseId as string)).toBe(before);
   });
 
-  test('repeated attempt creates an additional row and the newest wins', async ({ page }) => {
+  test('two attempts create two rows and the newest wins', async ({ page }) => {
     const exerciseId = process.env.E2E_COUNT_EXERCISE_ID;
     const user = process.env.E2E_STUDENT_USER;
     test.skip(!exerciseId || !user, 'E2E_COUNT_EXERCISE_ID / E2E_STUDENT_USER not set');
 
     const before = countResults(user as string, exerciseId as string);
     const previous = latestResult(user as string, exerciseId as string);
+    const submissionIds: string[] = [];
 
-    await openQuiz(page);
-    await completeQuiz(page, {
-      count: process.env.E2E_COUNT_ANSWER ?? '20',
-      time: process.env.E2E_TIME_ANSWER ?? '7:30',
+    page.on('request', (request) => {
+      if (!request.url().includes('admin-ajax.php')) {
+        return;
+      }
+      const params = new URLSearchParams(request.postData() ?? '');
+      if (params.get('action') !== 'save_quiz_results') {
+        return;
+      }
+      const submissionId = params.get('submission_id');
+      if (submissionId) {
+        submissionIds.push(submissionId);
+      }
     });
 
+    const submitAttempt = async (): Promise<void> => {
+      await openQuiz(page);
+      await completeQuiz(page, {
+        count: process.env.E2E_COUNT_ANSWER ?? '20',
+        time: process.env.E2E_TIME_ANSWER ?? '7:30',
+      });
+    };
+
+    await submitAttempt();
     await expect
       .poll(() => countResults(user as string, exerciseId as string), { timeout: 30_000 })
       .toBe(before + 1);
 
-    const latest = latestResult(user as string, exerciseId as string);
-    expect(latest).not.toBeNull();
+    const first = latestResult(user as string, exerciseId as string);
+    expect(first, 'first attempt row missing').not.toBeNull();
+    expect(Number(first?.result)).toBe(expectedCountResult());
     if (previous) {
-      expect(latest?.result_id).toBeGreaterThan(previous.result_id);
+      expect(first?.result_id).toBeGreaterThan(previous.result_id);
     }
+
+    await submitAttempt();
+    await expect
+      .poll(() => countResults(user as string, exerciseId as string), { timeout: 30_000 })
+      .toBe(before + 2);
+
+    const latest = latestResult(user as string, exerciseId as string);
+    expect(latest, 'second attempt row missing').not.toBeNull();
+    expect(latest?.result_id).toBeGreaterThan(first?.result_id as number);
+    expect(Number(latest?.result)).toBe(expectedCountResult());
+    expect(
+      new Set(submissionIds).size,
+      'each attempt must send a distinct submission_id',
+    ).toBeGreaterThanOrEqual(2);
   });
 
   /**
@@ -241,20 +296,39 @@ test.describe('student quiz flow', () => {
   });
 
   /**
-   * ASTCC-SEC-001: a quiz submission must not write plugin lines to debug.log.
+   * ASTCC-SEC-001: a quiz submission must not append request data, answers,
+   * nonces, expressions, or the fixture user to debug.log.
    */
-  test('submission writes nothing to debug.log', async ({ page }) => {
-    test.fail(true, 'ASTCC-SEC-001: plugin still logs on the quiz path');
+  test('submission appends no PII to debug.log', async ({ page }) => {
+    const exerciseId = process.env.E2E_COUNT_EXERCISE_ID;
+    const user = process.env.E2E_STUDENT_USER;
+    test.skip(!exerciseId || !user, 'E2E_COUNT_EXERCISE_ID / E2E_STUDENT_USER not set');
 
-    const before = pluginLogLineCount();
+    const before = countResults(user as string, exerciseId as string);
+    const logOffset = debugLogSize();
 
     await openQuiz(page);
     await completeQuiz(page, {
       count: process.env.E2E_COUNT_ANSWER ?? '20',
       time: process.env.E2E_TIME_ANSWER ?? '7:30',
     });
-    await page.waitForTimeout(3000);
 
-    expect(pluginLogLineCount()).toBe(before);
+    await expect
+      .poll(() => countResults(user as string, exerciseId as string), { timeout: 30_000 })
+      .toBe(before + 1);
+
+    const appended = debugLogSince(logOffset);
+    const piiMarkers = [
+      /quizData/i,
+      /submission_id/i,
+      /my_ajax_nonce|\bnonce\b/i,
+      /Expression/i,
+      /answer_data/i,
+      /course-customizer/i,
+      new RegExp((user as string).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+    ];
+    for (const marker of piiMarkers) {
+      expect(appended, `debug.log gained PII matching ${marker}`).not.toMatch(marker);
+    }
   });
 });

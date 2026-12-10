@@ -21,11 +21,7 @@ final class AdminInlineEditTest extends IntegrationTestCase
     {
         parent::setUp();
 
-        $user = get_user_by('login', 'e2e_admin');
-        if (!$user) {
-            $this->markTestSkipped('e2e_admin fixture user is missing');
-        }
-        wp_set_current_user((int) $user->ID);
+        wp_set_current_user((int) $this->requireFixtureUser('e2e_admin')->ID);
 
         $this->manager = new ASTCC_Database_Manager();
         $this->admin = new ASTCC_Admin($this->manager);
@@ -39,7 +35,6 @@ final class AdminInlineEditTest extends IntegrationTestCase
 
     protected function tearDown(): void
     {
-        $this->deleteFixtureExercise($this->exerciseId);
         wp_set_current_user(0);
 
         parent::tearDown();

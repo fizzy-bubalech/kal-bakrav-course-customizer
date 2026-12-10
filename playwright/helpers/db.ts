@@ -106,13 +106,25 @@ export function purgeResults(userLogin: string): void {
   sql(`DELETE FROM ini_results WHERE user_id = ${userId}`);
 }
 
-/** Counts plugin-related lines in the staging debug.log. */
-export function pluginLogLineCount(): number {
-  const output = execFileSync(
-    'newgrp',
-    ['docker', '-c', `ddev exec bash -lc "grep -c course-customizer wp-content/debug.log || true"`],
-    { cwd: projectDir, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] },
-  ).trim();
+/** Returns the current staging debug.log size, or 0 when the file does not exist. */
+export function debugLogSize(): number {
+  const output = wpCli([
+    'eval',
+    'echo is_file(WP_CONTENT_DIR . "/debug.log") ? filesize(WP_CONTENT_DIR . "/debug.log") : 0;',
+  ]);
 
-  return Number(output.split('\n').pop() || 0);
+  return Number(output || 0);
+}
+
+/**
+ * Reads debug.log from a byte offset so a test can inspect only the content that
+ * a quiz submission appended. This is deliberately not a line count: a plugin
+ * line can contain student data without the words "course-customizer".
+ */
+export function debugLogSince(offset: number): string {
+  const safeOffset = Math.max(0, Math.trunc(offset));
+  return wpCli([
+    'eval',
+    `$file = WP_CONTENT_DIR . "/debug.log"; if (is_file($file) && filesize($file) > ${safeOffset}) { echo (string) file_get_contents($file, false, null, ${safeOffset}); }`,
+  ]);
 }

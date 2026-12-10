@@ -45,6 +45,18 @@ try {
     exit(1);
 }
 
+// The suite mutates fixture accounts. Missing fixtures are a setup failure, not
+// a reason to skip tests and still report a green integration run.
+foreach (['e2e_student', 'e2e_admin'] as $requiredFixtureUser) {
+    if (!get_user_by('login', $requiredFixtureUser)) {
+        fwrite(
+            STDERR,
+            "[integration fixture] Required fixture user is missing: {$requiredFixtureUser}\n"
+        );
+        exit(1);
+    }
+}
+
 $pluginClasses = class_exists('CourseCustomizer\\ASTCC_Database_Manager');
 
 if (!$pluginClasses) {

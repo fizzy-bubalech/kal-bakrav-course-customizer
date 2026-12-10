@@ -23,12 +23,7 @@ final class ResultShapeTest extends IntegrationTestCase
     {
         parent::setUp();
 
-        $user = get_user_by('login', 'e2e_student');
-        if (!$user) {
-            $this->markTestSkipped('e2e_student fixture user is missing');
-        }
-
-        $this->userId = (int) $user->ID;
+        $this->userId = (int) $this->requireFixtureUser('e2e_student')->ID;
         wp_set_current_user($this->userId);
         $this->manager = new ASTCC_Database_Manager();
 
@@ -47,18 +42,6 @@ final class ResultShapeTest extends IntegrationTestCase
         $this->insertResult($this->exerciseIds['COUNT'], '42');
         $this->insertResult($this->exerciseIds['TIME'], '3661');
         $this->insertResult($this->exerciseIds['TEXT'], 'טקסט חופשי');
-    }
-
-    protected function tearDown(): void
-    {
-        global $wpdb;
-
-        foreach ($this->exerciseIds as $exerciseId) {
-            $wpdb->delete($wpdb->prefix . 'results', ['exercise_id' => $exerciseId], ['%d']);
-            $this->deleteFixtureExercise($exerciseId);
-        }
-
-        parent::tearDown();
     }
 
     private function insertResult(int $exerciseId, string $value): void

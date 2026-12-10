@@ -6,30 +6,52 @@ on:
       - 'v*' #trigger on pushed tag with 'v' in name
 
 permissions:
-  contents: write # required to be able to add release 
+  contents: write # required to be able to add release
 
 jobs:
+  tests:
+    name: Test preflight
+    uses: ./.github/workflows/tests.yml
+    secrets:
+      E2E_STUDENT_USER: ${{ secrets.E2E_STUDENT_USER }}
+      E2E_STUDENT_PASS: ${{ secrets.E2E_STUDENT_PASS }}
+      E2E_ADMIN_USER: ${{ secrets.E2E_ADMIN_USER }}
+      E2E_ADMIN_PASS: ${{ secrets.E2E_ADMIN_PASS }}
+
   build-and-release:
+    name: Build, verify, and publish
     runs-on: ubuntu-latest
+    needs: tests
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+          extensions: ctype, dom, fileinfo, filter, gd, iconv, libxml, mbstring, simplexml, xml, xmlreader, xmlwriter, zip, zlib
+
       - name: Prepare and Zip Project
-        run: | #Get the target tag, create a release directory, copy the files from /src/ to release, and finaly zip it. 
+        run: | #Get the target tag, create a release directory, copy the files from /src/ to release, and finaly zip it.
+          set -euo pipefail
           TAG_NAME=${GITHUB_REF#refs/tags/}
-          
+
           RELEASE_PROJECT_NAME="course-customizer-php8.1"
-          
+
           echo "Preparing release archive for: $RELEASE_PROJECT_NAME Version $TAG_NAME"
 
           mkdir "$RELEASE_PROJECT_NAME"
 
-          rsync -av --exclude='vendor' ./src/ README* LICENSE* "$RELEASE_PROJECT_NAME" 
+          rsync -av --exclude='vendor' ./src/ README* LICENSE* "$RELEASE_PROJECT_NAME"
 
           composer install --working-dir="$RELEASE_PROJECT_NAME" --no-dev --optimize-autoloader
 
           zip -r "${RELEASE_PROJECT_NAME}.zip" "$RELEASE_PROJECT_NAME" -x@.distignore
+
+      - name: Verify release archive
+        run: bash tests/release/verify-archive.sh "course-customizer-php8.1.zip" "course-customizer-php8.1"
 
       - name: Create Release
         uses: softprops/action-gh-release@v2

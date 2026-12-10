@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect, requireAuth, test } from '../../helpers/quiz';
 import { sql } from '../../helpers/db';
 
@@ -115,6 +116,14 @@ test.describe('admin', () => {
     ]);
 
     expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+
+    const filePath = await download.path();
+    expect(filePath, 'download has no local file').not.toBeNull();
+    const file = fs.readFileSync(filePath as string);
+    expect(file.subarray(0, 4).toString('hex'), 'XLSX must be a ZIP archive').toBe('504b0304');
+    const archiveText = file.toString('latin1');
+    expect(archiveText).toContain('[Content_Types].xml');
+    expect(archiveText).toContain('xl/workbook.xml');
   });
 
   /**

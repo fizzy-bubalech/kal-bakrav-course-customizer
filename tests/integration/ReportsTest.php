@@ -34,11 +34,8 @@ final class ReportsTest extends IntegrationTestCase
     {
         global $wpdb;
 
-        $student = get_user_by('login', 'e2e_student');
-        $admin = get_user_by('login', 'e2e_admin');
-        if (!$student || !$admin) {
-            $this->markTestSkipped('e2e_student and e2e_admin fixture users are required');
-        }
+        $student = $this->requireFixtureUser('e2e_student');
+        $admin = $this->requireFixtureUser('e2e_admin');
 
         $manager = new ASTCC_Database_Manager();
         $reports = new ASTCC_Reports($manager);
