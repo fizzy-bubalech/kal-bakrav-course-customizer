@@ -1146,7 +1146,7 @@ class ASTCC_Database_Manager
         );
 
         // Get paginated results
-        $query = "SELECT r.*, e.exercise_name, e.is_time
+        $query = "SELECT r.*, e.exercise_name, e.exercise_type
                       FROM {$this->wpdb->prefix}results r
                       JOIN {$this->wpdb->prefix}exercises e ON r.exercise_id = e.exercise_id
                       $where_sql

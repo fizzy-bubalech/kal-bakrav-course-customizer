@@ -1,3 +1,41 @@
+// Formatters live outside the ready callback so the Node tests can load them.
+var escapeHtml = (unsafe) => {
+  return String(unsafe ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+};
+
+// Convert a stored TIME value (total seconds) to HH:MM:SS.
+var formatDuration = (value) => {
+  if (value === null || value === undefined || value === "") {
+    return escapeHtml(value);
+  }
+
+  const totalSeconds = Number(value);
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) {
+    return escapeHtml(value);
+  }
+
+  const wholeSeconds = Math.floor(totalSeconds);
+  const hours = Math.floor(wholeSeconds / 3600);
+  const minutes = Math.floor((wholeSeconds % 3600) / 60);
+  const seconds = wholeSeconds % 60;
+
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+};
+
+// exercise_type is authoritative; is_time is legacy.
+var formatResult = (result, exerciseType) => {
+  if (String(exerciseType ?? "").toUpperCase() !== "TIME") {
+    return escapeHtml(result);
+  }
+
+  return formatDuration(result);
+};
+
 jQuery(document).ready(function ($) {
   const resultsTable = $("#user-results-table");
   const applyFiltersButton = $("#apply-filters");
@@ -7,19 +45,6 @@ jQuery(document).ready(function ($) {
   let totalPages = 1;
   let totalItems = 0;
   const perPage = 10;
-
-  const formatResult = (result, isTime) => {
-    if (!isTime) {
-      return escapeHtml(result);
-    }
-
-    // Convert seconds to HH:MM:SS format
-    const hours = Math.floor(result / 3600);
-    const minutes = Math.floor((result % 3600) / 60);
-    const seconds = result % 60;
-
-    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-  };
 
   const loadResults = (page = 1) => {
     const data = {
@@ -74,7 +99,7 @@ jQuery(document).ready(function ($) {
         (result) => `
                 <tr>
                     <td>${escapeHtml(result.exercise_name)}</td>
-                    <td>${formatResult(result.result, result.is_time == 1)}</td>
+                    <td>${formatResult(result.result, result.exercise_type)}</td>
                     <td>${result.result_date}</td>
                     <td>${result.is_metric == 1 ? "Yes" : "No"}</td>
                 </tr>
@@ -117,15 +142,6 @@ jQuery(document).ready(function ($) {
       .show()
       .delay(3000)
       .fadeOut();
-  };
-
-  const escapeHtml = (unsafe) => {
-    return unsafe
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
   };
 
   // Event Listeners

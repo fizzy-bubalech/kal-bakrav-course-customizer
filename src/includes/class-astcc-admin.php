@@ -123,10 +123,11 @@ class ASTCC_Admin
                 return;
             }
             $exercise_name = sanitize_text_field($_POST["exercise_name"]);
-            $is_time = isset($_POST["is_time"]) ? 1 : 0;
             $min = isset($_POST["min"]) ? intval($_POST["min"]) : 0;
             $max = isset($_POST["max"]) ? intval($_POST["max"]) : 0;
             $exercise_type = sanitize_text_field($_POST['exercise_type']);
+            // is_time is the legacy flag; exercise_type is authoritative.
+            $is_time = $exercise_type === ExerciseTypes::TIME->value;
             $exercise_description = sanitize_text_field($_POST['description']);
             $this->database_manager->add_exercise($exercise_name, $is_time, $min, $max, $exercise_type, $exercise_description);
         } elseif (isset($_POST["delete_exercise"])) {

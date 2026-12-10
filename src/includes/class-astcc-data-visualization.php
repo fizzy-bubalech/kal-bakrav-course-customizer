@@ -61,7 +61,9 @@ class ASTCC_Data_Visualization
         $current_week = date("W");
 
         foreach ($data as $exercise_name => $exercise_results) {
-            $is_time = $exercise_results[0]["is_time"] ?? false;
+            $is_time =
+                ($exercise_results[0]["exercise_type"] ?? "") ===
+                ExerciseTypes::TIME->value;
             $chart_data = [];
 
             // Sort results by date
@@ -78,9 +80,7 @@ class ASTCC_Data_Visualization
                     $x_value = intval($week_number) + $day_of_week / 7;
 
                     if ($is_time) {
-                        $minutes = floor(floatval($result["result"]) / 60);
-                        $seconds = fmod(floatval($result["result"]), 60);
-                        $y_value = $minutes + $seconds / 100;
+                        $y_value = intval($result["result"]);
                     } else {
                         $y_value = floatval($result["result"]);
                     }
@@ -190,14 +190,18 @@ class ASTCC_Data_Visualization
                         y: {
                             ticks: {
                                 callback: function(value, index, values) {
-                                    var minutes = Math.floor(value);
-                                    var seconds = Math.round((value - minutes) * 100);
-                                    return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+                                    var total = Math.max(0, Math.floor(value));
+                                    var hours = Math.floor(total / 3600);
+                                    var minutes = Math.floor((total % 3600) / 60);
+                                    var seconds = total % 60;
+                                    return (hours < 10 ? "0" : "") + hours + ":" +
+                                        (minutes < 10 ? "0" : "") + minutes + ":" +
+                                        (seconds < 10 ? "0" : "") + seconds;
                                 }
                             },
                             title: {
                                 display: true,
-                                text: "Time (minutes:seconds)"
+                                text: "Time (HH:MM:SS)"
                             }
                         }
                     }
