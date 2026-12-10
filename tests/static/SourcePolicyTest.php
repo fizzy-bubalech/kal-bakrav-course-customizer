@@ -176,6 +176,25 @@ final class SourcePolicyTest extends TestCase
     }
 
     /**
+     * ASTCC-PERF-001: activation must create the result and exercise indexes.
+     */
+    public function test_activation_schema_defines_lookup_indexes(): void
+    {
+        $path = dirname(__DIR__, 2) . '/src/includes/class-astcc-database-manager.php';
+        $body = $this->methodBody((string) file_get_contents($path), 'custom_create_db_tables');
+
+        $this->assertMatchesRegularExpression(
+            '/KEY\s+astcc_results_user_exercise_date\s*\(\s*user_id\s*,\s*exercise_id\s*,\s*result_date\s*(?:,\s*result_id\s*)?\)/i',
+            $body
+        );
+        $this->assertMatchesRegularExpression(
+            '/KEY\s+astcc_exercises_name\s*\(\s*exercise_name\s*\)/i',
+            $body
+        );
+        $this->assertStringNotContainsString('UNIQUE KEY astcc_exercises_name', $body);
+    }
+
+    /**
      * ASTCC-SEC-007: the per-user redirect option must not autoload.
      */
     #[Group('known-bug')]

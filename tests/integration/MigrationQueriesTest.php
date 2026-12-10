@@ -36,7 +36,7 @@ final class MigrationQueriesTest extends IntegrationTestCase
     {
         return array_values(array_filter(
             $queries,
-            static fn (array $query): bool => (bool) preg_match('/information_schema|ALTER\s+TABLE|CREATE\s+TABLE/i', (string) $query[0])
+            static fn (array $query): bool => (bool) preg_match('/information_schema|ALTER\s+TABLE|CREATE\s+TABLE|SHOW\s+INDEX/i', (string) $query[0])
         ));
     }
 

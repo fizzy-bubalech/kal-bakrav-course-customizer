@@ -28,10 +28,29 @@ enum ExerciseTypes: string {
 class ASTCC_Database_Manager
 {
     public const DB_VERSION_OPTION = 'astcc_db_version';
-    public const DB_VERSION = 1;
+    public const DB_VERSION = 2;
+
+    public const RESULTS_LOOKUP_INDEX = 'astcc_results_user_exercise_date';
+    public const EXERCISES_NAME_INDEX = 'astcc_exercises_name';
 
     /** @var list<string> */
     private const ALLOWED_SCHEMA_TABLES = ['exercises', 'results'];
+
+    /**
+     * Result and exercise indexes added by the versioned upgrade.
+     * The result index keeps the required lookup columns first; result_id is a
+     * suffix so a latest-row scan can read the index without a filesort.
+     *
+     * @var array<string, array<string, list<string>>>
+     */
+    private const REQUIRED_INDEXES = [
+        'results' => [
+            self::RESULTS_LOOKUP_INDEX => ['user_id', 'exercise_id', 'result_date', 'result_id'],
+        ],
+        'exercises' => [
+            self::EXERCISES_NAME_INDEX => ['exercise_name'],
+        ],
+    ];
 
     /** @var list<string> */
     private const NO_SIZE_TYPES = ['TEXT', 'BLOB', 'DATE', 'DATETIME', 'TIMESTAMP', 'BOOLEAN', 'TINYINT'];
@@ -93,6 +112,9 @@ class ASTCC_Database_Manager
         if (!$this->change_result_datatype_in_result_table()) {
             return false;
         }
+        if (!$this->ensure_required_indexes()) {
+            return false;
+        }
 
         update_option(self::DB_VERSION_OPTION, self::DB_VERSION, false);
 
@@ -118,7 +140,8 @@ class ASTCC_Database_Manager
             max INT(5) DEFAULT 86400,
             exercise_type VARCHAR(10) DEFAULT 'COUNT',
             exercise_description VARCHAR(300) DEFAULT '',
-            PRIMARY KEY  (exercise_id)
+            PRIMARY KEY  (exercise_id),
+            KEY astcc_exercises_name (exercise_name)
         ) $charset_collate;";
 
         $sql_results = "
@@ -130,6 +153,7 @@ class ASTCC_Database_Manager
             result_date DATETIME NOT NULL,
             is_metric TINYINT(1) NOT NULL,
             PRIMARY KEY  (result_id),
+            KEY astcc_results_user_exercise_date (user_id,exercise_id,result_date,result_id),
             CONSTRAINT {$this->wpdb->prefix}fk_user FOREIGN KEY (user_id) REFERENCES {$this->wpdb->prefix}users(ID) ON DELETE CASCADE,
             CONSTRAINT {$this->wpdb->prefix}fk_exercise FOREIGN KEY (exercise_id) REFERENCES {$this->wpdb->prefix}exercises(exercise_id) ON DELETE CASCADE
         ) $charset_collate;";
@@ -139,6 +163,75 @@ class ASTCC_Database_Manager
         dbDelta($sql_results);
 
         return $this->wpdb->last_error === '' || $this->wpdb->last_error === $previous_error;
+    }
+
+    /**
+     * Ensure every required index exists exactly once.
+     *
+     * dbDelta normally adds the KEY definitions from the CREATE TABLE schema.
+     * This check is the idempotent guard: when dbDelta already added an index,
+     * no ALTER TABLE runs; when it did not, the index is added here.
+     *
+     * @return bool True when every required index exists.
+     */
+    public function ensure_required_indexes(): bool
+    {
+        foreach (self::REQUIRED_INDEXES as $table_name => $indexes) {
+            foreach ($indexes as $index_name => $columns) {
+                if (!$this->ensure_index($table_name, $index_name, $columns)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Add one index when SHOW INDEX reports it missing.
+     *
+     * @param list<string> $columns
+     */
+    private function ensure_index(string $table_name, string $index_name, array $columns): bool
+    {
+        if (!in_array($table_name, self::ALLOWED_SCHEMA_TABLES, true)) {
+            return false;
+        }
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $index_name)) {
+            return false;
+        }
+        foreach ($columns as $column) {
+            if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $column)) {
+                return false;
+            }
+        }
+
+        $full_table_name = $this->wpdb->prefix . $table_name;
+        $previous_error = (string) $this->wpdb->last_error;
+
+        $existing = $this->wpdb->get_results(
+            $this->wpdb->prepare(
+                "SHOW INDEX FROM `{$full_table_name}` WHERE Key_name = %s",
+                $index_name
+            ),
+            ARRAY_A
+        );
+
+        $error = (string) $this->wpdb->last_error;
+        if ($error !== '' && $error !== $previous_error) {
+            return false;
+        }
+        if (!empty($existing)) {
+            return true;
+        }
+
+        $column_sql = implode(', ', array_map(
+            static fn (string $column): string => "`{$column}`",
+            $columns
+        ));
+        $sql = "ALTER TABLE `{$full_table_name}` ADD INDEX `{$index_name}` ({$column_sql})";
+
+        return $this->wpdb->query($sql) !== false;
     }
 
 
