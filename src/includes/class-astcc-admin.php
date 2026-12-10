@@ -205,23 +205,49 @@ class ASTCC_Admin
 
         // Validate and sanitize input
         $exercise_id = isset($_POST['exercise_id']) ? intval($_POST['exercise_id']) : 0;
-        $min_value = isset($_POST['min_value']) ? floatval($_POST['min_value']) : 0;
+        $raw_min = $_POST['min_value'] ?? null;
 
         if (!$exercise_id) {
             wp_send_json_error(array('message' => 'Invalid exercise ID'));
         }
 
+        // Accept only integers. Do not truncate floats or numeric prefixes.
+        if (!is_int($raw_min) && !is_string($raw_min)) {
+            wp_send_json_error(array('message' => 'Minimum value must be an integer'));
+        }
+        $min_value = filter_var($raw_min, FILTER_VALIDATE_INT);
+        if ($min_value === false) {
+            wp_send_json_error(array('message' => 'Minimum value must be an integer'));
+        }
+        if ($min_value < 0) {
+            wp_send_json_error(array('message' => 'Minimum value must be a non-negative integer'));
+        }
+
+        $exercise = $this->database_manager->get_exercise_by_id($exercise_id);
+        if (!is_array($exercise)) {
+            wp_send_json_error(array('message' => 'Exercise not found'));
+        }
+        $max_value = (int) $exercise['max'];
+        if ($min_value > $max_value) {
+            wp_send_json_error(array(
+                'message' => 'Minimum value cannot be greater than the maximum value',
+                'max' => $max_value
+            ));
+        }
+
         // Update the exercise
         $result = $this->database_manager->update_exercise_min($exercise_id, $min_value);
 
-        if ($result) {
-            wp_send_json_success(array(
-                'message' => 'Successfully updated',
-                'new_value' => $min_value
-            ));
-        } else {
-            wp_send_json_error(array('message' => 'Update failed'));
+        // WP_Error means the write failed. An integer, including 0 for an
+        // unchanged value, means the update completed.
+        if (is_wp_error($result)) {
+            wp_send_json_error(array('message' => $result->get_error_message()));
         }
+
+        wp_send_json_success(array(
+            'message' => 'Successfully updated',
+            'new_value' => $min_value
+        ));
     }
 
     /**

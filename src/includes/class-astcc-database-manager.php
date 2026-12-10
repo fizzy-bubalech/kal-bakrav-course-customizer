@@ -82,9 +82,16 @@ class ASTCC_Database_Manager
     }
 
 
-    public function update_exercise(string $exercise_name = null, bool $is_time = null, int $min = null, int $max = null, int $exercise_id)
+    /**
+     * @return int|\WP_Error Number of updated rows, or an error describing why nothing updated.
+     */
+    public function update_exercise(int $exercise_id, ?string $exercise_name = null, ?bool $is_time = null, ?int $min = null, ?int $max = null): int|\WP_Error
     {
         $exercise = $this->get_exercise_by_id($exercise_id);
+        if (!is_array($exercise)) {
+            return new \WP_Error('exercise_not_found', "Exercise $exercise_id does not exist.");
+        }
+
         $data = [
             'exercise_name' => $exercise_name ?? $exercise["exercise_name"],
             'is_time' => $is_time ?? $exercise["is_time"],
@@ -104,12 +111,19 @@ class ASTCC_Database_Manager
             "%d"
         ];
 
-        $this->update_custom_table_entry("exercises", $data, $where, $data_format, $where_format);
+        return $this->update_custom_table_entry("exercises", $data, $where, $data_format, $where_format);
     }
 
-    public function update_exercise_min(int $exercise_id, ?int $min)
+    /**
+     * @return int|\WP_Error Number of updated rows, or an error describing why nothing updated.
+     */
+    public function update_exercise_min(int $exercise_id, ?int $min): int|\WP_Error
     {
         $exercise = $this->get_exercise_by_id($exercise_id);
+        if (!is_array($exercise)) {
+            return new \WP_Error('exercise_not_found', "Exercise $exercise_id does not exist.");
+        }
+
         $data = [
             'min' => $min ?? $exercise["min"],
         ];
@@ -123,7 +137,7 @@ class ASTCC_Database_Manager
             "%d"
         ];
 
-        $this->update_custom_table_entry("exercises", $data, $where, $data_format, $where_format);
+        return $this->update_custom_table_entry("exercises", $data, $where, $data_format, $where_format);
     }
 
     /**
@@ -497,7 +511,7 @@ class ASTCC_Database_Manager
                 "exercise_type" => $exercise_type,
                 "exercise_description" => $exercise_description,
             ],
-            ["%s", "%d"]
+            ["%s", "%d", "%d", "%d", "%s", "%s"]
         );
 
         if ($this->wpdb->last_error) {
