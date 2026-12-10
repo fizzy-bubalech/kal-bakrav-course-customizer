@@ -62,3 +62,4 @@ jobs:
         with:
           files: ./*.zip # Uploads the zip created in the previous step
           generate_release_notes: true # Auto-generates changelog based on PRs
+          prerelease: ${{ contains(github.ref_name, '-rc') }} # RC tags only

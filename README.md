@@ -105,6 +105,29 @@ python3 scripts/tickets.py next --json
 
 See `docs/tickets/README.md` for the format and `AGENTS.md` for agent conventions. The original analysis snapshot is in `docs/tech-debt/`.
 
+## Release and release-candidate naming
+
+Stable release tags use `vX.Y.Z`. Release candidate tags use `vX.Y.Z-rcN`, where
+`N` is a nonnegative integer, for example `v1.2.0-rc1`. The tag version, including
+any `-rcN` suffix, must match the plugin `Version:` header, the
+`COURSE_CUSTOMIZER_VERSION` constant, and the topmost `README.md` changelog
+heading exactly. The release guard rejects other prerelease labels, leading zeros,
+and build metadata.
+
+Prepare or publish a release with the local graduation helper. It is a dry run by
+default and never publishes unless the user passes `--push`:
+
+```bash
+workflow-scripts/graduate-release.sh vX.Y.Z-rcN
+workflow-scripts/graduate-release.sh vX.Y.Z --push
+```
+
+`--prepare-only` performs the local merge, version bump, checks, package
+verification, and annotated tag without any remote write. The helper never calls a
+publication API and never moves an existing tag. The tag workflow marks a GitHub
+release as a prerelease only when the tag contains `-rc`, so stable tags remain normal
+releases. After the user publishes, inspect the release with
+`gh release view <tag> --json isPrerelease,isDraft,assets`.
 
 ## Changelog
 

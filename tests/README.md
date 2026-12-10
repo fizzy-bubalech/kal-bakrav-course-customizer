@@ -213,14 +213,15 @@ unlisted crash fails the run.
 The tag workflow calls the test workflow first. The release job cannot publish when any
 test preflight job fails.
 
-Tag and source versions are a hard gate. `tests/release/check_version.py <tag>` requires
-lowercase exact SemVer (`v<MAJOR.MINOR.PATCH>`, with no prerelease or build suffix) and
-matches the tag against the `Version:` header and `COURSE_CUSTOMIZER_VERSION` constant in
+Tag and source versions are a hard gate. `tests/release/check_version.py <tag>` accepts
+lowercase exact SemVer with a `v` prefix: `v<MAJOR.MINOR.PATCH>` for a stable release and
+`v<MAJOR.MINOR.PATCH>-rc<N>` for release candidate `N`, where `N` is a nonnegative integer
+without leading zeros. Other prerelease labels, missing RC numbers, uppercase `RC`, and
+build metadata are rejected. The guard matches the full tag version, including any `-rcN`
+suffix, against the `Version:` header and `COURSE_CUSTOMIZER_VERSION` constant in
 `src/course-customizer-php8.1.php`, the `Plugin Name: Course Customizer` header, and the
 topmost `README.md` changelog heading. The tag release runs it before building the ZIP, so
-a mismatch fails the job with no artifact. The current `0.3.7` sources are the valid
-sentinel until the release bump. The target `v0.4.0` is not published yet: the header and
-topmost changelog section change to `0.4.0` on `main` only after green verification.
+a mismatch fails the job with no artifact.
 
 After building the ZIP the job unpacks the artifact and runs
 `tests/release/verify-archive.sh`, which checks:
@@ -323,18 +324,28 @@ Observed quiz DOM (LearnDash 4.22 + Elementor quiz widget, staging quiz 14339):
 
 ## Final RC checklist without a self-hosted runner
 
-1. Start local ddev staging and confirm the plugin symlink points at this checkout.
+1. Start local ddev staging and run `just sync` so the staging plugin copy matches this
+   checkout. The sync recipe refuses a symlink at the destination.
 2. Seed `e2e_student` and `e2e_admin`, then run `just test`, `just test-known-bugs`.
 3. Run `just test-integration` with `ASTCC_ALLOW_DESTRUCTIVE_TESTS=1`.
 4. Load `playwright/.env` and run `just test-e2e`; keep the auth artifacts local.
-5. On `main`, after the green verification above, set `Version:` and
-   `COURSE_CUSTOMIZER_VERSION` in `src/course-customizer-php8.1.php` and the topmost
-   `README.md` changelog section to `0.4.0`. Then run
-   `python3 tests/release/check_version.py v0.4.0`.
-6. Push tag `v0.4.0`. The existing tag-triggered workflow runs the test preflight,
-   re-checks tag/source consistency, builds and verifies the ZIP, and publishes the
-   release. Do not build or upload a second artifact by hand; there is no separate
-   non-tag release path.
-7. Optionally download the published ZIP and run the staging activation smoke above.
-8. Confirm no destructive command ran against production and no credential was written
+5. After the green verification above, run the graduation helper with the target tag,
+   for example `workflow-scripts/graduate-release.sh vX.Y.Z-rcN`. The default is a
+   read-only dry run. `--prepare-only` performs the local merge, sets `Version:`,
+   `COURSE_CUSTOMIZER_VERSION`, and the topmost `README.md` changelog heading to the
+   exact target version, commits, re-runs the checks, verifies the ZIP, and creates the
+   annotated tag. It never pushes.
+6. Publishing requires the user to pass `--push` explicitly. The helper re-checks the
+   target tag locally and remotely, pushes `main` and the tag only after every check
+   passes, then fast-forwards `dev` to `main` with `git merge --ff-only main` and pushes
+   `dev`. It calls no publication API and never moves an existing tag. The existing
+   tag-triggered workflow runs the test preflight, re-checks tag/source consistency,
+   builds and verifies the ZIP, and publishes the release. Do not build or upload a
+   second artifact by hand.
+7. After the user publishes, inspect the GitHub release with
+   `gh release view <tag> --json isPrerelease,isDraft,assets`. The tag workflow sets
+   `prerelease: ${{ contains(github.ref_name, '-rc') }}`, so an RC tag must report
+   `isPrerelease: true`, a stable tag must report `false`, and no draft may remain.
+8. Optionally download the published ZIP and run the staging activation smoke above.
+9. Confirm no destructive command ran against production and no credential was written
    to the repository, ticket, or CI log.
