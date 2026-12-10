@@ -1,0 +1,21 @@
+includes:
+    - tests/vendor/szepeviktor/phpstan-wordpress/extension.neon
+    - phpstan-baseline.neon
+
+parameters:
+    level: 5
+    parallel:
+        maximumNumberOfProcesses: 1
+    phpVersion: 80300
+    paths:
+        - src
+    excludePaths:
+        - src/vendor/*
+    scanDirectories:
+        - src/vendor/phpoffice/phpspreadsheet/src
+        - src/vendor/symfony/expression-language
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        # The plugin loads its own files manually; WordPress stubs do not know them.
+        - '#Function (add_shortcode|add_action|add_filter|shortcode_atts|wp_send_json\w*|wp_die|check_ajax_referer|current_user_can|get_option|update_option|delete_option|get_users|get_user_by|wp_create_user|wp_set_password|wp_insert_user|sanitize_text_field|esc_html|esc_attr|esc_url_raw|wp_kses_post|wp_json_encode|wp_verify_nonce|wp_generate_auth_cookie|wp_validate_auth_cookie|get_current_user_id|wp_get_current_user|home_url|plugins_url|plugin_dir_url|plugin_dir_path|admin_url|filemtime|dbDelta|wp_cache_\w+|wp_make_link_relative|learndash_\w+|ld_\w+|sfwd_lms_has_access) not found\.#'

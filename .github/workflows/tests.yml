@@ -34,6 +34,10 @@ jobs:
           tools: composer
       - name: Install test dependencies
         run: composer install --working-dir=tests --no-interaction --prefer-dist
+      - name: PHPStan (baseline-aware)
+        run: ./tests/vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+      - name: PHPCS (PHP 8.3 compatibility)
+        run: ./tests/vendor/bin/phpcs --standard=phpcs.xml.dist -n -q
       - name: PHPUnit
         run: ./tests/vendor/bin/phpunit --no-coverage
       - name: Known-bug run (informational, must not break the build)

@@ -92,3 +92,12 @@ export function resetQuizAttempts(userLogin: string): void {
   // LearnDash reads progress through the object cache; stale entries keep the quiz locked.
   wpCli(['cache', 'flush']);
 }
+
+/** Removes E2E rows so repeated runs do not pollute admin reports. */
+export function purgeResults(userLogin: string): void {
+  const userId = sql(`SELECT ID FROM ini_users WHERE user_login = '${userLogin}'`);
+  if (!userId) {
+    return;
+  }
+  sql(`DELETE FROM ini_results WHERE user_id = ${userId}`);
+}

@@ -11,6 +11,7 @@
     <testsuites>
         <testsuite name="unit">
             <directory>tests/unit</directory>
+            <directory>tests/static</directory>
         </testsuite>
     </testsuites>
 

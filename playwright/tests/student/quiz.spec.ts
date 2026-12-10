@@ -1,5 +1,5 @@
 import { completeQuiz, expect, openQuiz, requireAuth, test } from '../../helpers/quiz';
-import { countResults, latestResult, resetQuizAttempts } from '../../helpers/db';
+import { countResults, latestResult, purgeResults, resetQuizAttempts } from '../../helpers/db';
 
 /**
  * Intended behaviour (maintainer, 2026-12-09):
@@ -11,6 +11,12 @@ import { countResults, latestResult, resetQuizAttempts } from '../../helpers/db'
  */
 
 test.describe('student quiz flow', () => {
+  test.afterAll(() => {
+    if (process.env.E2E_STUDENT_USER) {
+      purgeResults(process.env.E2E_STUDENT_USER);
+    }
+  });
+
   test.beforeEach(async ({ page }) => {
     requireAuth('student');
     if (process.env.E2E_STUDENT_USER) {

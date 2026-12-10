@@ -14,6 +14,9 @@ Assertions encode intent, not current behaviour. Tests for known bugs are groupe
 | Fuzz (long) | `php tests/fuzz/fuzz.php --iterations=1000000` | same |
 | E2E | `npx playwright test` | ddev staging + `playwright/.env` |
 | Syntax | `ddev exec php -l <changed file>` | ddev running |
+| PHPStan | `./tests/vendor/bin/phpstan analyse --memory-limit=1G` | tests vendor |
+| PHPCS | `./tests/vendor/bin/phpcs --standard=phpcs.xml.dist -n` | tests vendor |
+| Source policy | `./tests/vendor/bin/phpunit --group known-bug` | tests vendor |
 
 Install once:
 
@@ -55,6 +58,17 @@ npx playwright test
 - Report shows "user deleted" for orphaned results instead of crashing.
 - Uninstall offers keep-data vs remove-data.
 - Expression errors surface to the client. Rounding is to whole numbers.
+
+## Static analysis
+
+- `phpstan.neon` runs level 5 with WordPress stubs. `phpstan-baseline.neon` records the
+  65 errors that exist today; new errors fail CI. Shrink the baseline as tickets land.
+- `phpcs.xml.dist` runs PHPCompatibility for PHP 8.3 only, vendor excluded.
+- `tests/static/SourcePolicyTest.php` encodes rules as tests: no request logging, no
+  debug HTML comments, no `nopriv` AJAX, qualified `WP_Error`, single-argument `strval`,
+  no per-request migrations, no autoloaded redirect option, stateful activation notice,
+  dependency-checked exercise delete, opt-in uninstall. Each is grouped `known-bug`
+  with its ticket until fixed.
 
 ## Known-bug tests
 
