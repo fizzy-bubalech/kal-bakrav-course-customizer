@@ -102,7 +102,6 @@ final class SourcePolicyTest extends TestCase
     /**
      * ASTCC-BUG-001: WP_Error must be fully qualified inside the namespace.
      */
-    #[Group('known-bug')]
     public function test_wp_error_is_fully_qualified(): void
     {
         $hits = $this->findMatches('/new\s+WP_Error\s*\(/');

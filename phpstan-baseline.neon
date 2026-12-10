@@ -73,32 +73,8 @@ parameters:
 			path: src/includes/class-astcc-database-manager.php
 
 		-
-			message: '#^Call to method getMessage\(\) on an unknown class CourseCustomizer\\Exception\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/includes/class-astcc-database-manager.php
-
-		-
-			message: '#^Caught class CourseCustomizer\\Exception not found\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/includes/class-astcc-database-manager.php
-
-		-
-			message: '#^Instantiated class CourseCustomizer\\WP_Error not found\.$#'
-			identifier: class.notFound
-			count: 5
-			path: src/includes/class-astcc-database-manager.php
-
-		-
 			message: '#^Method CourseCustomizer\\ASTCC_Database_Manager\:\:check_for_invalid_answers\(\) should return int but returns string\|null\.$#'
 			identifier: return.type
-			count: 1
-			path: src/includes/class-astcc-database-manager.php
-
-		-
-			message: '#^Undefined variable\: \$wpdb$#'
-			identifier: variable.undefined
 			count: 1
 			path: src/includes/class-astcc-database-manager.php
 

@@ -69,6 +69,113 @@ final class DatabaseManagerTest extends IntegrationTestCase
         $this->deleteFixtureExercise($id);
     }
 
+    /** @see ASTCC-BUG-001 */
+    public function test_update_custom_table_entry_rejects_unknown_table(): void
+    {
+        $result = $this->manager->update_custom_table_entry(
+            'fixture_missing_' . wp_generate_password(6, false),
+            ['min' => 1],
+            ['exercise_id' => 1]
+        );
+
+        $this->assertInstanceOf(\WP_Error::class, $result);
+        $this->assertSame('invalid_table', $result->get_error_code());
+    }
+
+    /** @see ASTCC-BUG-001 */
+    public function test_update_custom_table_entry_rejects_empty_data(): void
+    {
+        $result = $this->manager->update_custom_table_entry('exercises', [], ['exercise_id' => 1]);
+
+        $this->assertInstanceOf(\WP_Error::class, $result);
+        $this->assertSame('invalid_data', $result->get_error_code());
+    }
+
+    /** @see ASTCC-BUG-001 */
+    public function test_update_custom_table_entry_rejects_empty_where(): void
+    {
+        $result = $this->manager->update_custom_table_entry('exercises', ['min' => 1], []);
+
+        $this->assertInstanceOf(\WP_Error::class, $result);
+        $this->assertSame('invalid_where', $result->get_error_code());
+    }
+
+    /** @see ASTCC-BUG-001 */
+    public function test_update_custom_table_entry_reports_database_error(): void
+    {
+        $id = $this->createFixtureExercise('fixture_bad_update_' . wp_generate_password(6, false));
+
+        try {
+            $result = $this->manager->update_custom_table_entry(
+                'exercises',
+                ['fixture_missing_column' => 'x'],
+                ['exercise_id' => $id]
+            );
+
+            $this->assertInstanceOf(\WP_Error::class, $result);
+            $this->assertSame('update_failed', $result->get_error_code());
+
+            global $wpdb;
+            $this->assertNotSame('', $wpdb->last_error);
+
+            $message = $result->get_error_message();
+            $this->assertStringContainsString('Database update failed', $message);
+            $this->assertStringContainsString($wpdb->last_error, $message);
+        } finally {
+            $this->deleteFixtureExercise($id);
+        }
+    }
+
+    /**
+     * ASTCC-BUG-001: update_custom_table_entry must catch \Throwable, not a
+     * namespaced Exception class that never matches.
+     */
+    public function test_update_custom_table_entry_converts_throwable_to_wp_error(): void
+    {
+        $wpdb = new class {
+            public string $prefix = 'ini_';
+            public string $last_error = '';
+
+            public function prepare(string $query, ...$args): string
+            {
+                return $query;
+            }
+
+            public function esc_like(string $text): string
+            {
+                return addcslashes($text, '_%\\');
+            }
+
+            public function get_var(string $query): string
+            {
+                return 'ini_exercises';
+            }
+
+            public function update(...$args): void
+            {
+                throw new \RuntimeException('injected database failure');
+            }
+        };
+
+        $property = new \ReflectionProperty(ASTCC_Database_Manager::class, 'wpdb');
+        $property->setValue($this->manager, $wpdb);
+
+        try {
+            $result = $this->manager->update_custom_table_entry(
+                'exercises',
+                ['min' => 1],
+                ['exercise_id' => 1]
+            );
+
+            $this->assertInstanceOf(\WP_Error::class, $result);
+            $this->assertSame('update_error', $result->get_error_code());
+            $this->assertStringContainsString('injected database failure', $result->get_error_message());
+        } finally {
+            global $wpdb;
+            $property->setValue($this->manager, $wpdb);
+        }
+    }
+
     /** @see ASTCC-SEC-002 */
     public function test_multi_result_insert_rolls_back_when_one_row_fails(): void
     {

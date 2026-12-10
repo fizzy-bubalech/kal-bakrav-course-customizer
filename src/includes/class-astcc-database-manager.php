@@ -126,7 +126,10 @@ class ASTCC_Database_Manager
         $this->update_custom_table_entry("exercises", $data, $where, $data_format, $where_format);
     }
 
-    function update_custom_table_entry($table_name, $data, $where, $data_format = null, $where_format = null)
+    /**
+     * @return int|\WP_Error Number of updated rows, or an error describing why nothing updated.
+     */
+    function update_custom_table_entry($table_name, $data, $where, $data_format = null, $where_format = null): int|\WP_Error
     {
         $wpdb = $this->wpdb;
 
@@ -136,19 +139,21 @@ class ASTCC_Database_Manager
         }
 
         // Validate table exists
-        $table_exists = $wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $table_name));
+        $table_exists = $wpdb->get_var(
+            $wpdb->prepare("SHOW TABLES LIKE %s", $wpdb->esc_like($table_name))
+        );
         if (!$table_exists) {
-            return new WP_Error('invalid_table', "Table $table_name does not exist.");
+            return new \WP_Error('invalid_table', "Table $table_name does not exist.");
         }
 
         // Validate data is not empty
         if (empty($data) || !is_array($data)) {
-            return new WP_Error('invalid_data', 'Update data must be provided as an array.');
+            return new \WP_Error('invalid_data', 'Update data must be provided as an array.');
         }
 
         // Validate where clause is not empty
         if (empty($where) || !is_array($where)) {
-            return new WP_Error('invalid_where', 'Where conditions must be provided as an array.');
+            return new \WP_Error('invalid_where', 'Where conditions must be provided as an array.');
         }
 
         try {
@@ -162,12 +167,12 @@ class ASTCC_Database_Manager
             );
 
             if ($result === false) {
-                return new WP_Error('update_failed', 'Database update failed: ' . $wpdb->last_error);
+                return new \WP_Error('update_failed', 'Database update failed: ' . $wpdb->last_error);
             }
 
             return $result;
-        } catch (Exception $e) {
-            return new WP_Error('update_error', $e->getMessage());
+        } catch (\Throwable $e) {
+            return new \WP_Error('update_error', $e->getMessage());
         }
     }
 
