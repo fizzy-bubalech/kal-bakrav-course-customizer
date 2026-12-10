@@ -81,6 +81,24 @@ class ASTCC_Admin
     public function display_reports_page()
     {
 
+        $library_handle = "dual-listbox";
+        $library_style_handle = "dual-listbox-css";
+        $library_version = "2.0.0";
+        $library_dir_path = "admin/vendor/dual-listbox/";
+        wp_enqueue_script(
+            $library_handle,
+            plugins_url($library_dir_path . "dual-listbox.js", dirname(__FILE__)),
+            array(),
+            $library_version,
+            true
+        );
+        wp_enqueue_style(
+            $library_style_handle,
+            plugins_url($library_dir_path . "dual-listbox.css", dirname(__FILE__)),
+            array(),
+            $library_version
+        );
+
         $script_handle = "reports-page";
         $script_filename = "reports-page.js";
         $script_dir_path = "admin/js/";
@@ -89,7 +107,7 @@ class ASTCC_Admin
         wp_enqueue_script(
             $script_handle,
             plugins_url($script_dir_path . $script_filename, dirname(__FILE__)),
-            array(), // Removed jQuery dependency
+            array($library_handle),
             $script_version,
             true
         );
