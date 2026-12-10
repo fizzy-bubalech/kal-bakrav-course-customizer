@@ -46,3 +46,10 @@ question makes initialization return early, disabling all custom metric storage 
 - Main review integrated commit `b7929b17`. Node tests passed 8/8; unit and static checks passed; four real desktop quiz regression tests passed.
 - Mixed ordinary/tracked quiz browser acceptance is blocked by `ASTCC-BUG-006`: the quiz endpoint errors on unmapped/ordinary questions, so the real mixed scenario cannot run.
 - Status reopened and set to blocked pending `ASTCC-BUG-006`. Ticket is not done until mixed verification passes.
+
+### 2026-12-10 (browser verification scenario)
+
+- Added Playwright scenario `mixed ordinary question does not block tracked submission` in `playwright/tests/student/quiz.spec.ts`.
+- The staging quiz has only tracked questions. The test therefore augments the real `get_questions_exercise_properties` AJAX response with Pro ID `999999` (`is_time: 0`, `min`/`max`/`exercise_type` null) and clones one ordinary `.wpProQuiz_listItem` in the browser before plugin initialization. All other AJAX requests continue normally, and no real staging question records are changed.
+- The scenario uses the existing `openQuiz`/`completeQuiz` helpers and `requireAuth`/DB safety gates. It asserts the ordinary item exists, the custom script leaves it outside validation, every tracked item validates, submission succeeds, and the COUNT exercise gains exactly one row.
+- Execution remains with main: the worktree points at the primary plugin and environment, so real Playwright cannot run here. Ticket stays `blocked` with the `ASTCC-BUG-006` dependency until the new scenario passes on staging.

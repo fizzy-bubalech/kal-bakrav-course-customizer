@@ -120,6 +120,127 @@ test.describe('student quiz flow', () => {
   });
 
   /**
+   * ASTCC-BUG-017: a mixed quiz must still submit its tracked questions.
+   *
+   * The staging quiz has tracked questions only, so the ordinary question is
+   * injected in the browser instead of changing LearnDash records:
+   * - the property AJAX response is augmented with an unmapped Pro ID (999999,
+   *   null exercise_type) because the server has no ordinary question to return;
+   * - an ordinary `.wpProQuiz_listItem` with that Pro ID is cloned in before the
+   *   plugin initializes, then stripped of inputs so it cannot validate or save.
+   * All other AJAX requests continue untouched.
+   */
+  test('mixed ordinary question does not block tracked submission', async ({ page }) => {
+    const exerciseId = process.env.E2E_COUNT_EXERCISE_ID;
+    const user = process.env.E2E_STUDENT_USER;
+    test.skip(!exerciseId || !user, 'E2E_COUNT_EXERCISE_ID / E2E_STUDENT_USER not set');
+
+    const before = countResults(user as string, exerciseId as string);
+
+    await page.route('**/wp-admin/admin-ajax.php*', async (route) => {
+      const postData = route.request().postData() ?? '';
+      const action = new URLSearchParams(postData).get('action');
+      if (action !== 'get_questions_exercise_properties') {
+        await route.continue();
+        return;
+      }
+
+      const response = await route.fetch();
+      const body = await response.json();
+      if (!body?.success || !body.data) {
+        await route.fulfill({ response });
+        return;
+      }
+
+      body.data['999999'] = {
+        is_time: 0,
+        min: null,
+        max: null,
+        exercise_type: null,
+      };
+      await route.fulfill({ response, json: body });
+    });
+
+    await page.addInitScript(() => {
+      const ordinaryId = 999999;
+      let injected = false;
+
+      const injectOrdinaryQuestion = () => {
+        if (injected) return;
+        const first = document.querySelector('.wpProQuiz_listItem');
+        if (!first?.parentNode) return;
+
+        const clone = first.cloneNode(true) as HTMLElement;
+        clone.classList.add('astcc-ordinary-question');
+        clone.setAttribute(
+          'data-question-meta',
+          JSON.stringify({
+            question_pro_id: ordinaryId,
+            question_post_id: ordinaryId,
+          }),
+        );
+        clone.querySelectorAll('input, textarea, select, button').forEach((element) => element.remove());
+        clone.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+        clone.querySelectorAll('label[for]').forEach((label) => label.removeAttribute('for'));
+
+        first.parentNode.insertBefore(clone, first.nextSibling);
+        injected = true;
+      };
+
+      const observer = new MutationObserver(injectOrdinaryQuestion);
+      observer.observe(document, { childList: true, subtree: true });
+      injectOrdinaryQuestion();
+    });
+
+    await openQuiz(page);
+    await expect(page.locator('.astcc-ordinary-question')).toHaveCount(1);
+
+    await completeQuiz(page, {
+      count: process.env.E2E_COUNT_ANSWER ?? '20',
+      time: process.env.E2E_TIME_ANSWER ?? '7:30',
+    });
+
+    const state = await page.evaluate(() => {
+      const customizer = (window as unknown as {
+        CourseCustomizer: {
+          questionsExerciseProperties: Record<string, { exercise_type?: string | null }>;
+          questionsAreRight: Record<string, boolean>;
+          validAnswers: Record<string, unknown>;
+        };
+      }).CourseCustomizer;
+
+      const trackedIds = Object.keys(customizer.questionsExerciseProperties).filter(
+        (id) => customizer.questionsExerciseProperties[id].exercise_type != null,
+      );
+
+      return {
+        trackedIds: trackedIds.sort(),
+        validIds: Object.keys(customizer.validAnswers).sort(),
+        rightIds: Object.entries(customizer.questionsAreRight)
+          .filter(([, isRight]) => isRight)
+          .map(([id]) => id)
+          .sort(),
+        ordinaryHandled: Object.prototype.hasOwnProperty.call(
+          customizer.questionsAreRight,
+          999999,
+        ),
+      };
+    });
+
+    expect(state.trackedIds.length).toBeGreaterThan(0);
+    expect(state.validIds).toEqual(state.trackedIds);
+    expect(state.rightIds).toEqual(state.trackedIds);
+    expect(state.ordinaryHandled, 'ordinary question must stay outside custom validation').toBe(false);
+
+    await expect
+      .poll(() => countResults(user as string, exerciseId as string), { timeout: 30_000 })
+      .toBe(before + 1);
+
+    const latest = latestResult(user as string, exerciseId as string);
+    expect(latest, 'result row missing after mixed-quiz submit').not.toBeNull();
+  });
+
+  /**
    * ASTCC-SEC-001: a quiz submission must not write plugin lines to debug.log.
    */
   test('submission writes nothing to debug.log', async ({ page }) => {
