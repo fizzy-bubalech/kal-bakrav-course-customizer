@@ -180,15 +180,4 @@ final class SourcePolicyTest extends TestCase
         $this->assertFalse($dropsData && !$checksOptIn, 'uninstall.php drops student tables unconditionally.');
     }
 
-    /**
-     * ASTCC-SEC-003: report cells must be neutralised before they reach a spreadsheet.
-     *
-     * The sanitiser does not exist yet, so this test is a placeholder for the
-     * integration test that will seed a formula-looking result.
-     */
-    #[Group('known-bug')]
-    public function test_report_cells_are_sanitised(): void
-    {
-        $this->markTestIncomplete('No cell sanitiser exists yet; added with ASTCC-SEC-003.');
-    }
 }

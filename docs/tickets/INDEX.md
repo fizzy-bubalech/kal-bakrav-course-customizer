@@ -50,7 +50,7 @@ Total: 43
 |---|---|---|---|---|---|
 | [ASTCC-SEC-001](security/ASTCC-SEC-001.md) | p0 | security | backend | done | Remove debug logging and PII leaks |
 | [ASTCC-SEC-002](security/ASTCC-SEC-002.md) | p0 | security | backend | done | Add capability check and server-side validation to save_quiz_results |
-| [ASTCC-SEC-003](security/ASTCC-SEC-003.md) | p0 | security | backend | open | Harden report generation against spreadsheet formula injection |
+| [ASTCC-SEC-003](security/ASTCC-SEC-003.md) | p0 | security | backend | done | Harden report generation against spreadsheet formula injection |
 | [ASTCC-SEC-009](security/ASTCC-SEC-009.md) | p0 | security | backend | done | Block arbitrary function calls in expression evaluation |
 | [ASTCC-SEC-004](security/ASTCC-SEC-004.md) | p1 | security | backend | open | Remove debug HTML comments that leak expressions and metric values |
 | [ASTCC-SEC-005](security/ASTCC-SEC-005.md) | p1 | security | backend | open | Fix auth gates and remove dead AJAX surface |

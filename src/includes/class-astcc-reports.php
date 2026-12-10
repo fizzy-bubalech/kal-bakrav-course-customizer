@@ -6,9 +6,12 @@ if (!defined("ABSPATH")) {
 }
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 class ASTCC_Reports 
 {
+  private $database_manager;
 
   public function __construct(ASTCC_Database_Manager $database_manager = null){
     
@@ -55,7 +58,7 @@ class ASTCC_Reports
           $user_row_map = [];
           $row = 2;
           foreach($names_by_id as $user_id => $display_name){
-            $sheet->setCellValue( 'A'.strval($row), $display_name);
+            $this->write_text_cell($sheet, 'A'.strval($row), $display_name);
             $user_row_map[$user_id] = $row;
             $row++;
           }
@@ -65,10 +68,10 @@ class ASTCC_Reports
               if($results == []) continue;
               $cell_value = (empty($exercise['exercise_description']) ? $exercise['exercise_name'] : $exercise['exercise_description']);
               $col_letter = Coordinate::stringFromColumnIndex($col);
-              $sheet->setCellValue( $col_letter.'1', $cell_value);
+              $this->write_text_cell($sheet, $col_letter.'1', $cell_value);
               foreach($results as $result){
                   
-                $sheet->setCellValue( $col_letter.$user_row_map[$result['user_id']], $result['result']);
+                $this->write_text_cell($sheet, $col_letter.$user_row_map[$result['user_id']], $result['result']);
               }
               $col++;
 
@@ -79,17 +82,15 @@ class ASTCC_Reports
           // 5. Send Headers to Browser
           $filename = 'admin-report-' . date( 'Y-m-d_H-i-s' ) . '.xlsx';
 
-          // Clear any previous output buffering
-          if ( ob_get_contents() ) {
+          // Clear every open output buffer before sending the download.
+          while ( ob_get_level() > 0 ) {
               ob_end_clean();
           }
-          
-          // Set headers to force download
+
+          nocache_headers();
           header( 'Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' );
           header( 'Content-Disposition: attachment;filename="' . $filename . '"' );
-          header( 'Cache-Control: max-age=0' );
-          header( 'Expires: 0' );
-          header( 'Pragma: public' );
+          header( 'X-Content-Type-Options: nosniff' );
 
 
           // 6. Save to 'php://output'
@@ -101,5 +102,10 @@ class ASTCC_Reports
           // This is crucial to prevent WordPress from adding any HTML footer
           exit;
       }
+
+  public function write_text_cell(Worksheet $sheet, string $coordinate, mixed $value): void
+  {
+      $sheet->setCellValueExplicit($coordinate, (string) $value, DataType::TYPE_STRING);
+  }
 }
 

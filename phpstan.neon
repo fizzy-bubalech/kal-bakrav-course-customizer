@@ -3,6 +3,8 @@ includes:
     - phpstan-baseline.neon
 
 parameters:
+    bootstrapFiles:
+        - src/vendor/autoload.php
     level: 5
     parallel:
         maximumNumberOfProcesses: 1
