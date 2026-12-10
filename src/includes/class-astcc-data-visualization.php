@@ -8,6 +8,14 @@ if (!defined("ABSPATH")) {
 class ASTCC_Data_Visualization
 {
     /**
+     * Pinned local Chart.js asset. See src/js/vendor/chart.js/README.md.
+     */
+    private const CHART_JS_VERSION = "3.9.1";
+    private const CHART_JS_PATH = "js/vendor/chart.js/chart.min.js";
+
+    private $database_manager;
+
+    /**
      * Constructor for ASTCC_Data_Visualization class.
      *
      * @param ASTCC_Database_Manager|null $database_manager The database manager instance.
@@ -111,8 +119,21 @@ class ASTCC_Data_Visualization
             }
         }
 
-        $regular_chart_data_json = json_encode($regular_chart_data);
-        $time_chart_data_json = json_encode($time_chart_data);
+        $json_flags =
+            JSON_HEX_TAG |
+            JSON_HEX_AMP |
+            JSON_HEX_APOS |
+            JSON_HEX_QUOT;
+        $regular_chart_data_json = wp_json_encode(
+            $regular_chart_data,
+            $json_flags
+        );
+        $time_chart_data_json = wp_json_encode($time_chart_data, $json_flags);
+
+        $chart_js_url =
+            plugins_url(self::CHART_JS_PATH, dirname(__FILE__)) .
+            "?ver=" .
+            self::CHART_JS_VERSION;
 
         // Add Canvas for Charts
         $output =
@@ -123,7 +144,9 @@ class ASTCC_Data_Visualization
         // Add Chart.js library and initialize charts
         $output .=
             '
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.0/chart.min.js"></script>
+        <script src="' .
+            esc_url($chart_js_url) .
+            '"></script>
         <script>
         document.addEventListener("DOMContentLoaded", function() {
             var regularCtx = document.getElementById("regularDataChart").getContext("2d");

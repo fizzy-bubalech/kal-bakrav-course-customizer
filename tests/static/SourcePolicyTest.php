@@ -132,6 +132,38 @@ final class SourcePolicyTest extends TestCase
     }
 
     /**
+     * ASTCC-SEC-006: JS data must use wp_json_encode() with hex escaping.
+     */
+    public function test_inline_script_data_is_hex_encoded(): void
+    {
+        $hits = $this->findMatches('/(?<!wp_)json_encode\s*\(/');
+        $this->assertSame([], $hits, 'Raw json_encode() found: ' . json_encode($hits, JSON_PRETTY_PRINT));
+
+        $path = dirname(__DIR__, 2) . '/src/includes/class-astcc-data-visualization.php';
+        $contents = (string) file_get_contents($path);
+        $this->assertMatchesRegularExpression(
+            '/wp_json_encode\s*\(\s*\$regular_chart_data\s*,\s*\$json_flags\s*\)/',
+            $contents
+        );
+        $this->assertMatchesRegularExpression(
+            '/JSON_HEX_TAG\s*\|\s*JSON_HEX_AMP\s*\|\s*JSON_HEX_APOS\s*\|\s*JSON_HEX_QUOT/',
+            $contents
+        );
+    }
+
+    /**
+     * ASTCC-SEC-006: first-party code must not load third-party assets from a CDN.
+     */
+    public function test_no_cdn_asset_urls_remain(): void
+    {
+        $hits = $this->findMatches(
+            '/https?:\/\/(?:cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com)/'
+        );
+
+        $this->assertSame([], $hits, 'CDN asset URL found: ' . json_encode($hits, JSON_PRETTY_PRINT));
+    }
+
+    /**
      * ASTCC-BUG-001: WP_Error must be fully qualified inside the namespace.
      */
     public function test_wp_error_is_fully_qualified(): void

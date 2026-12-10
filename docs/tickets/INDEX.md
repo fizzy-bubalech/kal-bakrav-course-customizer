@@ -54,7 +54,7 @@ Total: 45
 | [ASTCC-SEC-009](security/ASTCC-SEC-009.md) | p0 | security | backend | done | Block arbitrary function calls in expression evaluation |
 | [ASTCC-SEC-004](security/ASTCC-SEC-004.md) | p1 | security | backend | done | Remove debug HTML comments that leak expressions and metric values |
 | [ASTCC-SEC-005](security/ASTCC-SEC-005.md) | p1 | security | backend | done | Fix auth gates and remove dead AJAX surface |
-| [ASTCC-SEC-006](security/ASTCC-SEC-006.md) | p1 | security | frontend | open | Harden output escaping, JS embedding, and CDN assets |
+| [ASTCC-SEC-006](security/ASTCC-SEC-006.md) | p1 | security | frontend | done | Harden output escaping, JS embedding, and CDN assets |
 | [ASTCC-SEC-008](security/ASTCC-SEC-008.md) | p1 | security | backend | open | Require opt-in before deleting data on uninstall |
 | [ASTCC-SEC-010](security/ASTCC-SEC-010.md) | p1 | security | backend | open | Enforce quiz prerequisites server side |
 | [ASTCC-SEC-011](security/ASTCC-SEC-011.md) | p1 | security | backend | open | Upgrade vulnerable Composer dependencies |

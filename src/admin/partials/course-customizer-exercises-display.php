@@ -55,10 +55,10 @@
                     <td><?php echo esc_html($exercise['exercise_id']); ?></td>
                     <td><?php echo esc_html($exercise['exercise_name']); ?></td>
                     <td><?php echo $exercise['is_time'] ? 'Yes' : 'No'; ?></td>
-                    <td class="trigger inline-cell"><?php echo $exercise['min'] ?><span class="hover-target dashicons dashicons-edit"></span></td>
-                    <td><?php echo $exercise['max'] ?></td>
-                    <td><?php echo $exercise['exercise_type'] ?></td>
-                    <td><?php echo $exercise['exercise_description'] ?></td>
+                    <td class="trigger inline-cell"><?php echo esc_html((string) $exercise['min']); ?><span class="hover-target dashicons dashicons-edit"></span></td>
+                    <td><?php echo esc_html((string) $exercise['max']); ?></td>
+                    <td><?php echo esc_html((string) $exercise['exercise_type']); ?></td>
+                    <td><?php echo esc_html((string) $exercise['exercise_description']); ?></td>
                     <td>
                         <form method="post" action="" onsubmit="return confirm('Are you sure you want to delete this exercise?');">
                             <?php wp_nonce_field('nonce', 'astcc_exercise_nonce'); ?>

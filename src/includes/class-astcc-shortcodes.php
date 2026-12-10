@@ -69,7 +69,7 @@ class ASTCC_Shotcodes
     {
         $user = wp_get_current_user();
         $display_name = $user->display_name;
-        return $display_name;
+        return esc_html($display_name);
     }
     function required_quiz_shortcode($atts)
     {
@@ -95,7 +95,15 @@ class ASTCC_Shotcodes
 
             // Add JavaScript redirect
             $output = '<script type="text/javascript">';
-            $output .= 'window.location.href = "' . esc_url($quiz_url) . '";';
+            $output .= 'window.location.href = ' .
+                wp_json_encode(
+                    $quiz_url,
+                    JSON_HEX_TAG |
+                        JSON_HEX_AMP |
+                        JSON_HEX_APOS |
+                        JSON_HEX_QUOT
+                ) .
+                ';';
             $output .= '</script>';
 
             // Fallback message in case JavaScript is disabled
