@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-BUG-017"
 title: "Support mixed tracked and ordinary quiz questions"
-status: "done"
+status: "blocked"
 priority: "p1"
 type: "bug"
 area: "frontend"
@@ -40,3 +40,9 @@ question makes initialization return early, disabling all custom metric storage 
 - Added `tests/node/answer-checker-and-save.test.js` using Node's built-in test runner. It VM-evaluates the real script with `document.readyState = "loading"` so startup only registers `DOMContentLoaded`. Added `npm run test:js` and the CI step.
 - Verification: `npm run test:js` 8/8 pass; default PHPUnit 89 tests, 124 assertions pass; PHPStan no errors; PHPCS exit 0; `roadmap --validate` OK (45 tickets); `git diff --check` clean.
 - Real desktop browser verification of mixed ordinary/tracked quizzes remains with main after integration.
+
+### 2026-12-10 (main review)
+
+- Main review integrated commit `b7929b17`. Node tests passed 8/8; unit and static checks passed; four real desktop quiz regression tests passed.
+- Mixed ordinary/tracked quiz browser acceptance is blocked by `ASTCC-BUG-006`: the quiz endpoint errors on unmapped/ordinary questions, so the real mixed scenario cannot run.
+- Status reopened and set to blocked pending `ASTCC-BUG-006`. Ticket is not done until mixed verification passes.

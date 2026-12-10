@@ -23,7 +23,7 @@
     {"id": "ASTCC-BUG-012", "release": "candidate", "depends_on": []},
     {"id": "ASTCC-BUG-015", "release": "candidate", "depends_on": []},
     {"id": "ASTCC-BUG-016", "release": "candidate", "depends_on": []},
-    {"id": "ASTCC-BUG-017", "release": "candidate", "depends_on": []},
+    {"id": "ASTCC-BUG-017", "release": "candidate", "depends_on": ["ASTCC-BUG-006"]},
     {"id": "ASTCC-SEC-004", "release": "candidate", "depends_on": []},
     {"id": "ASTCC-SEC-005", "release": "candidate", "depends_on": []},
     {"id": "ASTCC-SEC-006", "release": "candidate", "depends_on": []},
