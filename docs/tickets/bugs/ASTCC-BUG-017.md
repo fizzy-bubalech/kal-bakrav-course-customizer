@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-BUG-017"
 title: "Support mixed tracked and ordinary quiz questions"
-status: "open"
+status: "done"
 priority: "p1"
 type: "bug"
 area: "frontend"
@@ -33,3 +33,10 @@ question makes initialization return early, disabling all custom metric storage 
 ### 2026-12-10
 
 - Registered the mixed-quiz and per-question state findings from independent review.
+- Replaced the misleading `.every()` check with tracked-question detection (`getTrackedQuestionIds`/`hasTrackedQuestions`). Mixed quizzes now initialize custom handling; empty or all-ordinary property maps return before navigation is disabled and show a visible error.
+- Replaced the shared `currentAnswer` with per-question `currentAnswers`. Focus/click callbacks now receive the question ID for text, TIME, and radio inputs. Identical answers on different questions each validate and store.
+- Submission enablement now checks tracked questions only. Ordinary LearnDash questions are skipped by the custom listener path and cannot block submission or become metrics.
+- Invalid edits and missing/incomplete tracked properties delete the stale `validAnswers[questionId]` entry. Empty maps never enable `submitAllAnswers`.
+- Added `tests/node/answer-checker-and-save.test.js` using Node's built-in test runner. It VM-evaluates the real script with `document.readyState = "loading"` so startup only registers `DOMContentLoaded`. Added `npm run test:js` and the CI step.
+- Verification: `npm run test:js` 8/8 pass; default PHPUnit 89 tests, 124 assertions pass; PHPStan no errors; PHPCS exit 0; `roadmap --validate` OK (45 tickets); `git diff --check` clean.
+- Real desktop browser verification of mixed ordinary/tracked quizzes remains with main after integration.

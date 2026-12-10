@@ -28,6 +28,11 @@ jobs:
     needs: syntax
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Frontend JavaScript tests
+        run: npm run test:js
       - name: Python ticket tooling tests
         run: python3 -m unittest discover -s tests/python -v
       - uses: shivammathur/setup-php@v2

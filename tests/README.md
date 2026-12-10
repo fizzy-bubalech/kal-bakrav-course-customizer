@@ -9,6 +9,7 @@ Assertions encode intent, not current behaviour. Tests for known bugs are groupe
 | Layer | Command | Needs |
 |---|---|---|
 | Unit | `./tests/vendor/bin/phpunit` | PHP 8.3+, nothing else |
+| Frontend JS | `npm run test:js` | Node 22+, no install step |
 | Known bugs | `./tests/vendor/bin/phpunit --group known-bug` | same; failures are expected |
 | Fuzz (fast) | `php tests/fuzz/fuzz.php` | same |
 | Fuzz (long) | `php tests/fuzz/fuzz.php --iterations=1000000` | same |
