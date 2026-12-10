@@ -51,8 +51,11 @@ The plugin automatically integrates with LearnDash quizzes, providing:
 ### Expression Evaluation
 
 Use `%%expression%%` syntax within course content to evaluate custom expressions based on user exercise results.
+The `[eval formula="EXPRESSION"]` shortcode is also supported.
 
-Put int(EXPRESSION) around a *whole* expression to force an int output. 
+Expressions are restricted to arithmetic, comparison operators, and exercise variables. Function
+calls, including `int()` and PHP/Symfony `constant()`, are rejected. Numeric results are rounded
+to whole numbers; TIME expressions are formatted as time values.
 
 ## Requirements
 

@@ -76,6 +76,36 @@ final class ExpressionEvaluatorTest extends TestCase
         $this->assertTrue($this->evaluator($databaseManager)->has_time_based_exercise(['run' => 330]));
     }
 
+    public function test_arithmetic_remains_supported(): void
+    {
+        $this->assertSame(7, $this->evaluator()->evaluate_expression('1 + 3 * 2', []));
+    }
+
+    /** @see ASTCC-SEC-009 */
+    public function test_shortcode_rejects_constant_function(): void
+    {
+        if (!defined('ASTCC_TEST_SECRET')) {
+            define('ASTCC_TEST_SECRET', 'do-not-disclose');
+        }
+
+        $result = $this->evaluator()->process_expression([
+            0,
+            'constant("ASTCC_TEST_SECRET") matches "/^do/" ? 1 : 0',
+        ]);
+
+        $this->assertStringContainsString('Error: Function calls are not supported.', $result);
+        $this->assertStringNotContainsString('do-not-disclose', $result);
+    }
+
+    /** @see ASTCC-SEC-009 */
+    public function test_public_evaluation_rejects_function_calls(): void
+    {
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('Function calls are not supported.');
+
+        $this->evaluator()->evaluate_expression('constant("PHP_VERSION")', []);
+    }
+
     /**
      * TEXT values must not crash expression evaluation.
      *

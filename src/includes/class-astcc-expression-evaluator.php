@@ -15,7 +15,6 @@ use DateTime;
 
 class ASTCC_Expression_Evaluator
 {
-    private $allowed_functions;
     private $database_manager;
 
     /**
@@ -27,10 +26,6 @@ class ASTCC_Expression_Evaluator
     {
         $this->database_manager =
             $database_manager ?? new ASTCC_Database_Manager();
-        $this->allowed_functions = [
-            "test_output" => $this->test_output(),
-            "int" => $this->format_int(),
-        ];
         add_shortcode("eval", [$this, "eval_on_page_shortcode"]);
     }
 
@@ -86,13 +81,8 @@ class ASTCC_Expression_Evaluator
         // Add debug output
         $debug = "<!-- Debug: Expression = " . htmlspecialchars($decoded_expression) . " -->\n";
 
-        if (
-            $this->has_function_call(
-                $decoded_expression,
-                $this->allowed_functions
-            )
-        ) {
-            return $debug . "<!--Function call detected-->";
+        if ($this->has_function_call($decoded_expression)) {
+            return $debug . "Error: Function calls are not supported.";
         }
 
         try {
@@ -159,15 +149,11 @@ class ASTCC_Expression_Evaluator
      * @param array $allowed_functions
      * @return bool
      */
-    public function has_function_call($expression, $allowed_functions)
+    public function has_function_call($expression, $allowed_functions = [])
     {
-        foreach ($allowed_functions as $func_name => $func_call) {
-            // Check for function name followed by opening parenthesis
-            if (preg_match('/\b' . preg_quote($func_name) . '\s*\(/', $expression)) {
-                return true;
-            }
-        }
-        return false;
+        // Function calls are not part of the plugin's arithmetic expression contract.
+        // Deny them all rather than trying to enumerate dangerous Symfony functions.
+        return preg_match('/\b[a-zA-Z_][a-zA-Z0-9_]*\s*\(/', $expression) === 1;
     }
 
     /**
@@ -283,6 +269,10 @@ class ASTCC_Expression_Evaluator
      */
     public function evaluate_expression($expression, $variable_values)
     {
+        if ($this->has_function_call($expression)) {
+            throw new Exception("Function calls are not supported.");
+        }
+
         $expressionLanguage = new ExpressionLanguage();
         $stripped_expression = str_replace('$', "", $expression);
 
