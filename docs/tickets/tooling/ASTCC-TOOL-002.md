@@ -153,4 +153,15 @@ Release archive correction:
   The existing archive verifier already requires `js/vendor/chart.js/chart.min.js` and
   `admin/vendor/dual-listbox/dual-listbox.js`.
 
+Merge-resolution regression:
+
+- The primary conflict resolution dropped the `assertNoRowsLeft()` definition from
+  `playwright/helpers/db.ts` while keeping its calls. That branch would fail while
+  loading/checking the Playwright helper, before a quiz submission, so it could not
+  create partial result rows.
+- The isolated branch still contains the definition immediately before
+  `resetQuizAttempts()`, matching the committed helper contract. Added a regression test
+  that enumerates the required db/quiz helpers, requires `assertNoRowsLeft()` to exist,
+  and requires it before `resetQuizAttempts()`. No runtime behavior changed.
+
 This ticket is left `in-progress` until those real staging checks pass.

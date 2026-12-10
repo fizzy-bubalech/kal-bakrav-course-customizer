@@ -142,6 +142,48 @@ final class ReleaseScriptsTest extends TestCase
         );
     }
 
+    public function test_playwright_helpers_survive_merge_resolution(): void
+    {
+        $db = (string) file_get_contents($this->root() . '/playwright/helpers/db.ts');
+        $quiz = (string) file_get_contents($this->root() . '/playwright/helpers/quiz.ts');
+
+        foreach ([
+            'shellQuote',
+            'wpCli',
+            'objectCacheProbe',
+            'sql',
+            'latestResult',
+            'countResults',
+            'assertNoRowsLeft',
+            'resetQuizAttempts',
+            'purgeResults',
+            'debugLogSize',
+            'debugLogSince',
+        ] as $helper) {
+            $this->assertMatchesRegularExpression(
+                '/\bfunction ' . preg_quote($helper, '/') . '\s*\(/',
+                $db,
+                "playwright/helpers/db.ts is missing {$helper}()"
+            );
+        }
+
+        $assertHelper = strpos($db, 'function assertNoRowsLeft');
+        $reset = strpos($db, 'function resetQuizAttempts');
+        $this->assertNotFalse($assertHelper);
+        $this->assertNotFalse($reset);
+        $this->assertLessThan($reset, $assertHelper);
+        $this->assertStringContainsString('Failed to clear ', $db);
+        $this->assertStringContainsString('row(s) remain', $db);
+
+        foreach (['requestAction', 'waitForAjaxAction', 'completeQuiz', 'openQuiz'] as $helper) {
+            $this->assertMatchesRegularExpression(
+                '/\b(?:async )?function ' . preg_quote($helper, '/') . '\s*\(/',
+                $quiz,
+                "playwright/helpers/quiz.ts is missing {$helper}()"
+            );
+        }
+    }
+
     public function test_object_cache_probe_uses_direct_php_bootstrap(): void
     {
         $probe = (string) file_get_contents($this->root() . '/tests/fixtures/object-cache-probe.php');
