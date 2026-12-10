@@ -80,9 +80,15 @@ just start ASTCC-SEC-001
 just done ASTCC-SEC-001
 just tickets-index
 just roadmap
+just roadmap-json
 just roadmap-validate
 just next
+just next-json
 ```
+
+The roadmap has an explicit production release candidate block and a locked next-release
+block. `just next` selects candidate tickets only. When the candidate is complete it
+reports `production release candidate ready` and never starts next-release work.
 
 Direct CLI:
 

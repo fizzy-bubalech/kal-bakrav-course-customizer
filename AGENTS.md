@@ -98,7 +98,13 @@ Rules:
 - One ticket per file. Never renumber, rename, or delete a ticket.
 - `docs/tickets/roadmap.json` is the explicit work queue. Use `roadmap`/`next`;
   never infer the next ticket from list sorting or priority alone.
-- Add every new active ticket ID to `roadmap.json` exactly once, in the intended order.
+- The roadmap schema is version 2. Every entry needs `release: "candidate"` or
+  `release: "next"`, and `current_release` must be `candidate`. Candidate entries form
+  one contiguous block before the next-release boundary.
+- `next` considers candidate tickets only. When it reports the production release
+  candidate ready, ship the release; do not start next-release work.
+- Add every new active ticket ID to `roadmap.json` exactly once, in the intended
+  release block and order.
 - Use `depends_on` only for true prerequisites; ordering is the primary queue.
 - Run `roadmap --validate` after changing `roadmap.json`.
 - Set `status: "in-progress"` before starting work.

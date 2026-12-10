@@ -40,11 +40,29 @@ class RoadmapTestCase(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def write_roadmap(self, order: list[dict] | None = None, schema_version: int = 1) -> None:
+    def write_roadmap(
+        self,
+        order: list[dict] | None = None,
+        schema_version: int = 2,
+        current_release: str = "candidate",
+        release: str = "candidate",
+        include_release: bool = True,
+    ) -> None:
+        entries: list[dict] = []
+        for item in order or []:
+            entry = {"id": item["id"]}
+            if include_release:
+                entry["release"] = item.get("release", release)
+            entry["depends_on"] = item.get("depends_on", [])
+            entries.append(entry)
         config = {
             "schema_version": schema_version,
-            "order": order if order is not None else [],
+            "current_release": current_release,
+            "order": entries,
         }
+        (self.root / "roadmap.json").write_text(json.dumps(config), encoding="utf-8")
+
+    def write_raw_roadmap(self, config: dict) -> None:
         (self.root / "roadmap.json").write_text(json.dumps(config), encoding="utf-8")
 
     def run_cli(self, *args: str) -> subprocess.CompletedProcess:
@@ -228,7 +246,7 @@ class RoadmapTestCase(unittest.TestCase):
 
     def test_invalid_schema_version_fails(self) -> None:
         self.write_ticket("ASTCC-BUG-001")
-        self.write_roadmap([{"id": "ASTCC-BUG-001", "depends_on": []}], schema_version=2)
+        self.write_roadmap([{"id": "ASTCC-BUG-001", "depends_on": []}], schema_version=1)
         self.assert_fails(self.run_cli("roadmap", "--validate"), "schema_version")
 
     def test_missing_config_fails(self) -> None:
@@ -244,7 +262,7 @@ class RoadmapTestCase(unittest.TestCase):
                 {"id": "ASTCC-BUG-002", "depends_on": []},
             ]
         )
-        self.assert_fails(self.run_cli("next"), "no eligible ticket")
+        self.assert_fails(self.run_cli("next"), "no eligible candidate")
 
     def test_json_outputs(self) -> None:
         self.write_ticket("ASTCC-BUG-001", status="done")
@@ -258,6 +276,13 @@ class RoadmapTestCase(unittest.TestCase):
         roadmap = self.run_cli("roadmap", "--json")
         self.assert_ok(roadmap)
         payload = json.loads(roadmap.stdout)
+        self.assertEqual(payload["current_release"], "candidate")
+        self.assertFalse(payload["production_candidate_ready"])
+        self.assertEqual(
+            [row["id"] for row in payload["candidate_tickets"]],
+            ["ASTCC-BUG-001", "ASTCC-BUG-002"],
+        )
+        self.assertEqual(payload["next_release_tickets"], [])
         self.assertEqual([row["id"] for row in payload["tickets"]], ["ASTCC-BUG-001", "ASTCC-BUG-002"])
         self.assertEqual(payload["next"], "ASTCC-BUG-002")
 
@@ -265,6 +290,8 @@ class RoadmapTestCase(unittest.TestCase):
         self.assert_ok(next_result)
         next_payload = json.loads(next_result.stdout)
         self.assertEqual(next_payload["ticket"]["id"], "ASTCC-BUG-002")
+        self.assertEqual(next_payload["ticket"]["release"], "candidate")
+        self.assertEqual(next_payload["status"], "next-candidate-ticket")
         self.assertIn("start ASTCC-BUG-002", next_payload["start"])
         self.assertIn("show ASTCC-BUG-002", next_payload["show"])
 
@@ -273,10 +300,111 @@ class RoadmapTestCase(unittest.TestCase):
         self.write_roadmap([{"id": "ASTCC-BUG-001", "depends_on": []}])
         result = self.run_cli("next")
         self.assert_ok(result)
+        self.assertIn("release: candidate", result.stdout)
         self.assertIn("priority: p0", result.stdout)
         self.assertIn("path:", result.stdout)
         self.assertIn("start: python3 scripts/tickets.py start ASTCC-BUG-001", result.stdout)
         self.assertIn("show: python3 scripts/tickets.py show ASTCC-BUG-001", result.stdout)
+
+    def test_missing_release_fails(self) -> None:
+        self.write_ticket("ASTCC-BUG-001")
+        self.write_roadmap([{"id": "ASTCC-BUG-001", "depends_on": []}], include_release=False)
+        self.assert_fails(self.run_cli("roadmap", "--validate"), "release for")
+
+    def test_invalid_release_fails(self) -> None:
+        self.write_ticket("ASTCC-BUG-001")
+        self.write_roadmap([{"id": "ASTCC-BUG-001", "depends_on": [], "release": "later"}])
+        self.assert_fails(self.run_cli("roadmap", "--validate"), "release for")
+
+    def test_unknown_current_release_fails(self) -> None:
+        self.write_ticket("ASTCC-BUG-001")
+        self.write_roadmap(
+            [{"id": "ASTCC-BUG-001", "depends_on": []}],
+            current_release="future-release",
+        )
+        self.assert_fails(self.run_cli("roadmap", "--validate"), "current_release")
+
+    def test_empty_candidate_block_fails(self) -> None:
+        self.write_ticket("ASTCC-BUG-001")
+        self.write_roadmap(
+            [{"id": "ASTCC-BUG-001", "depends_on": [], "release": "next"}],
+            current_release="candidate",
+        )
+        self.assert_fails(self.run_cli("roadmap", "--validate"), "at least one candidate")
+
+    def test_candidate_after_next_release_boundary_fails(self) -> None:
+        self.write_ticket("ASTCC-BUG-001")
+        self.write_ticket("ASTCC-BUG-002")
+        self.write_ticket("ASTCC-BUG-003")
+        self.write_roadmap(
+            [
+                {"id": "ASTCC-BUG-001", "depends_on": [], "release": "candidate"},
+                {"id": "ASTCC-BUG-002", "depends_on": [], "release": "next"},
+                {"id": "ASTCC-BUG-003", "depends_on": [], "release": "candidate"},
+            ]
+        )
+        self.assert_fails(self.run_cli("roadmap", "--validate"), "next-release boundary")
+
+    def test_next_selects_candidate_and_ignores_next_release(self) -> None:
+        self.write_ticket("ASTCC-BUG-001", status="open")
+        self.write_ticket("ASTCC-BUG-002", status="open")
+        self.write_roadmap(
+            [
+                {"id": "ASTCC-BUG-001", "depends_on": [], "release": "candidate"},
+                {"id": "ASTCC-BUG-002", "depends_on": [], "release": "next"},
+            ]
+        )
+        result = self.run_cli("next")
+        self.assert_ok(result)
+        self.assertIn("ASTCC-BUG-001", result.stdout)
+        self.assertNotIn("\nASTCC-BUG-002\n", result.stdout)
+
+    def test_next_reports_candidate_ready_and_never_selects_next_release(self) -> None:
+        self.write_ticket("ASTCC-BUG-001", status="done")
+        self.write_ticket("ASTCC-BUG-002", status="open")
+        self.write_roadmap(
+            [
+                {"id": "ASTCC-BUG-001", "depends_on": [], "release": "candidate"},
+                {"id": "ASTCC-BUG-002", "depends_on": [], "release": "next"},
+            ]
+        )
+        result = self.run_cli("next")
+        self.assert_ok(result)
+        self.assertIn("production release candidate ready", result.stdout)
+        self.assertIn("No next-release ticket selected", result.stdout)
+        self.assertNotIn("ASTCC-BUG-002", result.stdout)
+
+        result_json = self.run_cli("next", "--json")
+        self.assert_ok(result_json)
+        payload = json.loads(result_json.stdout)
+        self.assertEqual(payload["status"], "production-candidate-ready")
+        self.assertIsNone(payload["ticket"])
+        self.assertEqual([item["id"] for item in payload["next_release"]], ["ASTCC-BUG-002"])
+        self.assertEqual(payload["next_release"][0]["eligibility"], "next-release")
+
+    def test_roadmap_labels_and_separates_releases(self) -> None:
+        self.write_ticket("ASTCC-BUG-001", status="done")
+        self.write_ticket("ASTCC-BUG-002", status="open")
+        self.write_roadmap(
+            [
+                {"id": "ASTCC-BUG-001", "depends_on": [], "release": "candidate"},
+                {"id": "ASTCC-BUG-002", "depends_on": [], "release": "next"},
+            ]
+        )
+        result = self.run_cli("roadmap")
+        self.assert_ok(result)
+        self.assertIn("PRODUCTION RELEASE CANDIDATE", result.stdout)
+        self.assertIn("NEXT RELEASE", result.stdout)
+        self.assertIn("production candidate ready", result.stdout)
+        self.assertIn("next-release", result.stdout)
+
+        result_json = self.run_cli("roadmap", "--json")
+        self.assert_ok(result_json)
+        payload = json.loads(result_json.stdout)
+        self.assertTrue(payload["production_candidate_ready"])
+        self.assertEqual([row["id"] for row in payload["candidate_tickets"]], ["ASTCC-BUG-001"])
+        self.assertEqual([row["id"] for row in payload["next_release_tickets"]], ["ASTCC-BUG-002"])
+        self.assertEqual(payload["next_release_tickets"][0]["release"], "next")
 
 
 if __name__ == "__main__":

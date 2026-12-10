@@ -2,12 +2,12 @@
 id: "ASTCC-SEC-006"
 title: "Harden output escaping, JS embedding, and CDN assets"
 status: "open"
-priority: "p2"
+priority: "p1"
 type: "security"
 area: "frontend"
 milestone: "security-hardening"
 created: "2026-12-09"
-updated: "2026-12-09"
+updated: "2026-12-10"
 ---
 ## Summary
 Several outputs are unescaped, JS data is embedded without hex escaping, and third-party assets load from CDNs without integrity.

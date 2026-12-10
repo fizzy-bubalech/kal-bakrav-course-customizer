@@ -77,6 +77,10 @@ tickets-stats:
 roadmap:
     python3 scripts/tickets.py roadmap
 
+# Machine-readable roadmap with candidate/next release separation
+roadmap-json:
+    python3 scripts/tickets.py roadmap --json
+
 # Validate docs/tickets/roadmap.json
 roadmap-validate:
     python3 scripts/tickets.py roadmap --validate
@@ -84,3 +88,7 @@ roadmap-validate:
 # Show the next eligible ticket in roadmap order
 next:
     python3 scripts/tickets.py next
+
+# Machine-readable next candidate ticket or production-ready status
+next-json:
+    python3 scripts/tickets.py next --json
