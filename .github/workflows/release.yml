@@ -33,6 +33,9 @@ jobs:
           tools: composer
           extensions: ctype, dom, fileinfo, filter, gd, iconv, libxml, mbstring, simplexml, xml, xmlreader, xmlwriter, zip, zlib
 
+      - name: Guard release tag against plugin version
+        run: python3 tests/release/check_version.py "${GITHUB_REF#refs/tags/}"
+
       - name: Prepare and Zip Project
         run: | #Get the target tag, create a release directory, copy the files from /src/ to release, and finaly zip it.
           set -euo pipefail

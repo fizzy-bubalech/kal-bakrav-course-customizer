@@ -211,7 +211,18 @@ unlisted crash fails the run.
 ## Release verification
 
 The tag workflow calls the test workflow first. The release job cannot publish when any
-test preflight job fails. After building the ZIP it unpacks the artifact and runs
+test preflight job fails.
+
+Tag and source versions are a hard gate. `tests/release/check_version.py <tag>` requires
+lowercase exact SemVer (`v<MAJOR.MINOR.PATCH>`, with no prerelease or build suffix) and
+matches the tag against the `Version:` header and `COURSE_CUSTOMIZER_VERSION` constant in
+`src/course-customizer-php8.1.php`, the `Plugin Name: Course Customizer` header, and the
+topmost `README.md` changelog heading. The tag release runs it before building the ZIP, so
+a mismatch fails the job with no artifact. The current `0.3.7` sources are the valid
+sentinel until the release bump. The target `v0.4.0` is not published yet: the header and
+topmost changelog section change to `0.4.0` on `main` only after green verification.
+
+After building the ZIP the job unpacks the artifact and runs
 `tests/release/verify-archive.sh`, which checks:
 
 - the required plugin, admin, JS, vendor, README, and LICENSE files exist;
@@ -305,7 +316,14 @@ Observed quiz DOM (LearnDash 4.22 + Elementor quiz widget, staging quiz 14339):
 2. Seed `e2e_student` and `e2e_admin`, then run `just test`, `just test-known-bugs`.
 3. Run `just test-integration` with `ASTCC_ALLOW_DESTRUCTIVE_TESTS=1`.
 4. Load `playwright/.env` and run `just test-e2e`; keep the auth artifacts local.
-5. Build the release ZIP, run `just release-verify <zip>`, then run the staging activation
-   smoke above.
-6. Confirm no destructive command ran against production and no credential was written
+5. On `main`, after the green verification above, set `Version:` and
+   `COURSE_CUSTOMIZER_VERSION` in `src/course-customizer-php8.1.php` and the topmost
+   `README.md` changelog section to `0.4.0`. Then run
+   `python3 tests/release/check_version.py v0.4.0`.
+6. Push tag `v0.4.0`. The existing tag-triggered workflow runs the test preflight,
+   re-checks tag/source consistency, builds and verifies the ZIP, and publishes the
+   release. Do not build or upload a second artifact by hand; there is no separate
+   non-tag release path.
+7. Optionally download the published ZIP and run the staging activation smoke above.
+8. Confirm no destructive command ran against production and no credential was written
    to the repository, ticket, or CI log.

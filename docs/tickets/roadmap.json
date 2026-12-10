@@ -33,6 +33,7 @@
     {"id": "ASTCC-TOOL-005", "release": "candidate", "depends_on": []},
     {"id": "ASTCC-TOOL-006", "release": "candidate", "depends_on": []},
     {"id": "ASTCC-TOOL-002", "release": "candidate", "depends_on": ["ASTCC-TOOL-005"]},
+    {"id": "ASTCC-TOOL-010", "release": "candidate", "depends_on": ["ASTCC-TOOL-002"]},
     {"id": "ASTCC-TOOL-009", "release": "candidate", "depends_on": []},
     {"id": "ASTCC-BUG-010", "release": "next", "depends_on": []},
     {"id": "ASTCC-BUG-013", "release": "next", "depends_on": []},
