@@ -33,7 +33,7 @@ Total: 45
 
 | ID | P | Type | Area | Status | Title |
 |---|---|---|---|---|---|
-| [ASTCC-PERF-001](performance/ASTCC-PERF-001.md) | p1 | perf | db | in-progress | Stop per-request migrations/ALTER TABLE and add indexes |
+| [ASTCC-PERF-001](performance/ASTCC-PERF-001.md) | p1 | perf | db | done | Stop per-request migrations/ALTER TABLE and add indexes |
 | [ASTCC-PERF-002](performance/ASTCC-PERF-002.md) | p2 | perf | db | open | Paginate unbounded queries, remove N+1, and cache lookups |
 
 ## refactor

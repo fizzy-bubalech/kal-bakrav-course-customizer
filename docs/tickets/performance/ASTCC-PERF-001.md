@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-PERF-001"
 title: "Stop per-request migrations/ALTER TABLE and add indexes"
-status: "in-progress"
+status: "done"
 priority: "p1"
 type: "perf"
 area: "db"
@@ -47,3 +47,14 @@ Highest-impact performance fix.
 - PHP 8.3 integration run exposed an assertion bug in `tests/integration/IndexMigrationTest.php`, not a product defect.
 - The test checked `Non_unique = '0'` on the results index row and attached the duplicate-name message there. Correct contract: both the results lookup index and the exercises name index have `Non_unique = '1'`.
 - Test now asserts nonunique on each index row separately. The duplicate-exercise-name legality assertion inspects the exercises index. Product schema unchanged.
+
+### 2026-12-10 — PHP 8.3 staging benchmark and closeout
+
+- Integrated commit `64b324e9`; PHP 8.3 integration suite passed: 44 tests, 190 assertions.
+- Environment: PHP 8.3.37, MariaDB 10.6.
+- Benchmark: one run, 2,000 iterations per query on staging. Directional evidence, not a guaranteed production latency.
+- Latest result lookup: before 407.252ms, after 225.330ms (44.7% faster).
+- Exercise name lookup: before 296.119ms, after 164.453ms (44.5% faster).
+- Query plans: before, the result lookup used `ini_fk_user` plus a filesort and the exercise lookup used an `ALL` scan. After, both use the `astcc_*` indexes and the result lookup has no filesort.
+- Installed `DB_VERSION` is `2`. Index definitions match `[user_id, exercise_id, result_date, result_id]` and `[exercise_name]`.
+- All acceptance criteria are met. Ticket closed.
