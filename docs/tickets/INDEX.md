@@ -19,7 +19,7 @@ Total: 45
 | [ASTCC-BUG-009](bugs/ASTCC-BUG-009.md) | p1 | bug | backend | open | Fix answer validation parity, uninitialized results, and duplicate submissions |
 | [ASTCC-BUG-015](bugs/ASTCC-BUG-015.md) | p1 | bug | backend | done | Handle deleted users in report exports |
 | [ASTCC-BUG-016](bugs/ASTCC-BUG-016.md) | p1 | bug | backend | open | Preserve intended attempts in report exports |
-| [ASTCC-BUG-017](bugs/ASTCC-BUG-017.md) | p1 | bug | frontend | blocked | Support mixed tracked and ordinary quiz questions |
+| [ASTCC-BUG-017](bugs/ASTCC-BUG-017.md) | p1 | bug | frontend | done | Support mixed tracked and ordinary quiz questions |
 | [ASTCC-BUG-010](bugs/ASTCC-BUG-010.md) | p2 | bug | backend | open | Fix shortcode names, attribute parsing, and JS-safe output |
 | [ASTCC-BUG-011](bugs/ASTCC-BUG-011.md) | p2 | bug | frontend | open | Fix admin inline edit state and activation notice |
 | [ASTCC-BUG-012](bugs/ASTCC-BUG-012.md) | p2 | bug | frontend | open | Fix reports page DualListbox initialization order |

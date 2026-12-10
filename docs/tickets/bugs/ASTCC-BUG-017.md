@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-BUG-017"
 title: "Support mixed tracked and ordinary quiz questions"
-status: "blocked"
+status: "done"
 priority: "p1"
 type: "bug"
 area: "frontend"
@@ -53,3 +53,10 @@ question makes initialization return early, disabling all custom metric storage 
 - The staging quiz has only tracked questions. The test therefore augments the real `get_questions_exercise_properties` AJAX response with Pro ID `999999` (`is_time: 0`, `min`/`max`/`exercise_type` null) and clones one ordinary `.wpProQuiz_listItem` in the browser before plugin initialization. All other AJAX requests continue normally, and no real staging question records are changed.
 - The scenario uses the existing `openQuiz`/`completeQuiz` helpers and `requireAuth`/DB safety gates. It asserts the ordinary item exists, the custom script leaves it outside validation, every tracked item validates, submission succeeds, and the COUNT exercise gains exactly one row.
 - Execution remains with main: the worktree points at the primary plugin and environment, so real Playwright cannot run here. Ticket stays `blocked` with the `ASTCC-BUG-006` dependency until the new scenario passes on staging.
+
+### 2026-12-10 (verification complete)
+
+- Real desktop Chromium passed `mixed ordinary question does not block tracked submission` in 14.3s on staging.
+- Observed proof: the injected ordinary item stayed outside custom validation, valid IDs and right IDs exactly matched the tracked IDs, and the COUNT exercise row count increased by one (`before + 1`).
+- The `ASTCC-BUG-006` dependency is satisfied: PHP 8.3 integration passed 49 tests / 273 assertions. Node suite passed 20/20.
+- All acceptance criteria are met. Status changed to `done`.
