@@ -10,6 +10,7 @@ import { defineConfig, devices } from '@playwright/test';
  *   E2E_ADMIN_USER     administrator account
  *   E2E_ADMIN_PASS
  *   E2E_QUIZ_PATH      path portion of a quiz page, e.g. /quiz/manual-test/
+ *   E2E_RESULTS_TABLE_PATH  page containing the [user_results_table] shortcode
  *   E2E_EXERCISE_ID    exercise_id used by the admin edit spec
  *   E2E_REPORT_EXERCISES  comma separated exercise IDs for the report spec
  */

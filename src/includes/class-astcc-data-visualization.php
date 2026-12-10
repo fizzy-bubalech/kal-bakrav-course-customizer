@@ -307,22 +307,36 @@ class ASTCC_Data_Visualization
                         <div class="wrap user-results-container">
 
                             <div class="tablenav top">
-                                <!-- ... previous filter controls ... -->
+                                <div class="alignleft actions">
+                                    <label for="filter-exercise" class="screen-reader-text">Filter by exercise</label>
+                                    <select id="filter-exercise" name="filter-exercise">
+                                        <option value="">All exercises</option>
+                                        <?php foreach ($exercises as $exercise) : ?>
+                                            <option value="<?php echo esc_attr((string) ($exercise["exercise_id"] ?? "")); ?>">
+                                                <?php echo esc_html((string) ($exercise["exercise_name"] ?? "")); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <label for="search-input" class="screen-reader-text">Search results</label>
+                                    <input type="search" id="search-input" name="search" value="">
+                                    <button type="button" id="apply-filters" class="button">Apply</button>
+                                </div>
                                 <div class="tablenav-pages">
                                     <span class="displaying-num"></span>
                                     <span class="pagination-links">
-                                        <a class="first-page button" href="#">«</a>
-                                        <a class="prev-page button" href="#">‹</a>
+                                        <button type="button" class="first-page button" aria-label="First page">«</button>
+                                        <button type="button" class="prev-page button" aria-label="Previous page">‹</button>
                                         <span class="paging-input">
-                                            <label for="current-page-selector" class="screen-reader-text">Current Page</label>
+                                            <label for="current-page-selector" class="screen-reader-text">Current page</label>
                                             <input class="current-page" id="current-page-selector" type="text" name="paged" value="1" size="1">
                                             <span class="tablenav-paging-text"> of <span class="total-pages"></span></span>
                                         </span>
-                                        <a class="next-page button" href="#">›</a>
-                                        <a class="last-page button" href="#">»</a>
+                                        <button type="button" class="next-page button" aria-label="Next page">›</button>
+                                        <button type="button" class="last-page button" aria-label="Last page">»</button>
                                     </span>
                                 </div>
                             </div>
+                <div id="message-container" class="notice" role="status" aria-live="polite" style="display: none;"></div>
                 <table class="wp-list-table widefat fixed striped" id="user-results-table">
                     <thead>
                         <tr>

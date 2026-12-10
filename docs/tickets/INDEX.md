@@ -14,7 +14,7 @@ Total: 45
 | [ASTCC-BUG-004](bugs/ASTCC-BUG-004.md) | p1 | bug | db | done | Fix database schema and migration correctness |
 | [ASTCC-BUG-005](bugs/ASTCC-BUG-005.md) | p1 | bug | frontend | done | Fix is_time data selection and time chart/table formatting |
 | [ASTCC-BUG-006](bugs/ASTCC-BUG-006.md) | p1 | bug | backend | done | Fix quiz handler caching, null guards, and LearnDash ID mapping |
-| [ASTCC-BUG-007](bugs/ASTCC-BUG-007.md) | p1 | bug | frontend | open | Fix frontend user results table controls and filters |
+| [ASTCC-BUG-007](bugs/ASTCC-BUG-007.md) | p1 | bug | frontend | done | Fix frontend user results table controls and filters |
 | [ASTCC-BUG-008](bugs/ASTCC-BUG-008.md) | p1 | bug | frontend | open | Fix admin results add/edit and display |
 | [ASTCC-BUG-009](bugs/ASTCC-BUG-009.md) | p1 | bug | backend | open | Fix answer validation parity, uninitialized results, and duplicate submissions |
 | [ASTCC-BUG-015](bugs/ASTCC-BUG-015.md) | p1 | bug | backend | done | Handle deleted users in report exports |
