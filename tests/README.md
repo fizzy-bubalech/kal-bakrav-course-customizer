@@ -99,9 +99,10 @@ ddev exec bash -lc 'ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging 
 ```
 
 Covers: environment sanity, table existence, `add_exercise` column persistence,
-`update_exercise_min`, `add_column` idempotency, schema-query guard (PERF-001),
-malformed `quizData`, foreign question ids, and latest-result selection including the
-date tiebreak. It creates and deletes its own fixture exercises and result rows.
+`update_exercise_min`, `add_column` idempotency, versioned schema upgrade and
+no per-request schema queries (BUG-004), malformed `quizData`, foreign question ids,
+and latest-result selection including the date tiebreak. It creates and deletes its
+own fixture exercises and result rows.
 
 Fixtures and snapshots:
 

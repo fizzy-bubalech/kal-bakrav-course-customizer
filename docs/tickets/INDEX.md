@@ -11,7 +11,7 @@ Total: 45
 | [ASTCC-BUG-001](bugs/ASTCC-BUG-001.md) | p0 | bug | backend | done | Fix namespaced WP_Error/Exception usage and undefined $wpdb |
 | [ASTCC-BUG-002](bugs/ASTCC-BUG-002.md) | p0 | bug | backend | done | Fix strval() fatals and expression function handling |
 | [ASTCC-BUG-003](bugs/ASTCC-BUG-003.md) | p1 | bug | backend | done | Fix exercise update error handling, signatures, and insert formats |
-| [ASTCC-BUG-004](bugs/ASTCC-BUG-004.md) | p1 | bug | db | open | Fix database schema and migration correctness |
+| [ASTCC-BUG-004](bugs/ASTCC-BUG-004.md) | p1 | bug | db | done | Fix database schema and migration correctness |
 | [ASTCC-BUG-005](bugs/ASTCC-BUG-005.md) | p1 | bug | frontend | open | Fix is_time data selection and time chart/table formatting |
 | [ASTCC-BUG-006](bugs/ASTCC-BUG-006.md) | p1 | bug | backend | open | Fix quiz handler caching, null guards, and LearnDash ID mapping |
 | [ASTCC-BUG-007](bugs/ASTCC-BUG-007.md) | p1 | bug | frontend | open | Fix frontend user results table controls and filters |

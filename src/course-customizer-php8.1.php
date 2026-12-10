@@ -84,7 +84,11 @@ class Course_Customizer
 
         register_activation_hook(__FILE__, [
             $this->database_manager,
-            "custom_create_db_tables",
+            "install_or_upgrade_schema",
+        ]);
+        add_action("plugins_loaded", [
+            $this->database_manager,
+            "maybe_upgrade_schema",
         ]);
         $priority = PHP_INT_MAX;
 
@@ -131,9 +135,6 @@ class Course_Customizer
             $this,
             "get_questions_exercise_properties",
         ]);
-        $this->database_manager->add_min_max_columns();
-        $this->database_manager->add_exercise_type_column();
-        $this->database_manager->add_exercise_description_column();
     }
 
     public function enqueue_answer_checker_script()

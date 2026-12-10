@@ -68,6 +68,40 @@ final class SourcePolicyTest extends TestCase
     }
 
     /**
+     * Extract a method body with balanced braces.
+     */
+    private function methodBody(string $contents, string $method): string
+    {
+        $start = strpos($contents, 'function ' . $method . '(');
+        if ($start === false) {
+            return '';
+        }
+
+        $brace = strpos($contents, '{', $start);
+        if ($brace === false) {
+            return '';
+        }
+
+        $depth = 0;
+        $length = strlen($contents);
+        for ($index = $brace; $index < $length; $index++) {
+            if ($contents[$index] === '{') {
+                $depth++;
+                continue;
+            }
+            if ($contents[$index] !== '}') {
+                continue;
+            }
+            $depth--;
+            if ($depth === 0) {
+                return substr($contents, $brace, $index - $brace + 1);
+            }
+        }
+
+        return substr($contents, $brace);
+    }
+
+    /**
      * ASTCC-SEC-001: no first-party PHP logging during request processing.
      */
     public function test_request_data_is_never_logged(): void
@@ -109,14 +143,37 @@ final class SourcePolicyTest extends TestCase
     }
 
     /**
-     * ASTCC-PERF-001 / ASTCC-BUG-004: schema changes must not run per request.
+     * ASTCC-BUG-004: schema changes must not run during request initialization.
+     * Declarations inside the versioned upgrade routine are allowed.
      */
-    #[Group('known-bug')]
     public function test_migrations_do_not_run_on_every_request(): void
     {
-        $hits = $this->findMatches('/(add_min_max_columns|add_exercise_type_column|add_exercise_description_column)\s*\(/');
+        $hits = [];
+        foreach ($this->sources() as $file => $contents) {
+            foreach (['__construct', 'init_hooks'] as $method) {
+                $body = $this->methodBody($contents, $method);
+                if (preg_match_all('/(?:->|::)\s*(add_min_max_columns|add_exercise_type_column|add_exercise_description_column|change_result_datatype_in_result_table|custom_create_db_tables|install_or_upgrade_schema)\s*\(/', $body)) {
+                    $hits[$file][] = "in {$method}()";
+                }
+            }
+        }
 
-        $this->assertSame([], $hits, 'Migration calls outside activation: ' . json_encode($hits, JSON_PRETTY_PRINT));
+        $this->assertSame([], $hits, 'Migration calls ran during request initialization: ' . json_encode($hits, JSON_PRETTY_PRINT));
+    }
+
+    /**
+     * ASTCC-BUG-004: activation schema must be the full current production schema.
+     */
+    public function test_activation_schema_defines_current_columns(): void
+    {
+        $path = dirname(__DIR__, 2) . '/src/includes/class-astcc-database-manager.php';
+        $body = $this->methodBody((string) file_get_contents($path), 'custom_create_db_tables');
+
+        $this->assertMatchesRegularExpression('/min\s+INT\(5\)\s+DEFAULT\s+1/i', $body);
+        $this->assertMatchesRegularExpression('/max\s+INT\(5\)\s+DEFAULT\s+86400/i', $body);
+        $this->assertMatchesRegularExpression("/exercise_type\\s+VARCHAR\\(10\\)\\s+DEFAULT\\s+'COUNT'/i", $body);
+        $this->assertMatchesRegularExpression("/exercise_description\\s+VARCHAR\\(300\\)\\s+DEFAULT\\s+''/i", $body);
+        $this->assertMatchesRegularExpression('/result\s+TEXT(?:\s+DEFAULT\s+NULL)?/i', $body);
     }
 
     /**

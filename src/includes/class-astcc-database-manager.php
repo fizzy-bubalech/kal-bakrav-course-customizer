@@ -27,6 +27,15 @@ enum ExerciseTypes: string {
 
 class ASTCC_Database_Manager
 {
+    public const DB_VERSION_OPTION = 'astcc_db_version';
+    public const DB_VERSION = 1;
+
+    /** @var list<string> */
+    private const ALLOWED_SCHEMA_TABLES = ['exercises', 'results'];
+
+    /** @var list<string> */
+    private const NO_SIZE_TYPES = ['TEXT', 'BLOB', 'DATE', 'DATETIME', 'TIMESTAMP', 'BOOLEAN', 'TINYINT'];
+
     /** @var \wpdb */
     private $wpdb;
 
@@ -40,45 +49,96 @@ class ASTCC_Database_Manager
     }
 
     /**
-     * Function to create custom database tables.
+     * Run the schema install for plugin activation.
      *
-     * @return void
+     * @return bool True when the schema and version option were stored.
      */
-    public function custom_create_db_tables(): void
+    public function install_or_upgrade_schema(bool $network_wide = false): bool
+    {
+        return $this->run_schema_upgrade();
+    }
+
+    /**
+     * Run the versioned schema upgrade only when the stored version is older.
+     *
+     * @return bool True when no upgrade was needed or the upgrade succeeded.
+     */
+    public function maybe_upgrade_schema(): bool
+    {
+        $installed_version = (int) get_option(self::DB_VERSION_OPTION, 0);
+        if ($installed_version >= self::DB_VERSION) {
+            return true;
+        }
+
+        return $this->run_schema_upgrade();
+    }
+
+    /**
+     * Shared success-gated schema routine for activation and upgrades.
+     */
+    private function run_schema_upgrade(): bool
+    {
+        if (!$this->custom_create_db_tables()) {
+            return false;
+        }
+        if (!$this->add_min_max_columns()) {
+            return false;
+        }
+        if (!$this->add_exercise_type_column()) {
+            return false;
+        }
+        if (!$this->add_exercise_description_column()) {
+            return false;
+        }
+        if (!$this->change_result_datatype_in_result_table()) {
+            return false;
+        }
+
+        update_option(self::DB_VERSION_OPTION, self::DB_VERSION, false);
+
+        return (int) get_option(self::DB_VERSION_OPTION, 0) === self::DB_VERSION;
+    }
+
+    /**
+     * Create or update the full current table schema.
+     */
+    public function custom_create_db_tables(): bool
     {
         $charset_collate = $this->wpdb->get_charset_collate();
+        $previous_error = (string) $this->wpdb->last_error;
 
-        // SQL query to create the exercises table
+        // Current production schema: min/max/type/description belong to the table,
+        // not to a per-request ALTER TABLE pass.
         $sql_exercises = "
         CREATE TABLE IF NOT EXISTS {$this->wpdb->prefix}exercises (
             exercise_id BIGINT(20) NOT NULL AUTO_INCREMENT,
             exercise_name VARCHAR(255) NOT NULL,
             is_time TINYINT(1) NOT NULL,
-            PRIMARY KEY (exercise_id)
+            min INT(5) DEFAULT 1,
+            max INT(5) DEFAULT 86400,
+            exercise_type VARCHAR(10) DEFAULT 'COUNT',
+            exercise_description VARCHAR(300) DEFAULT '',
+            PRIMARY KEY  (exercise_id)
         ) $charset_collate;";
 
-        // SQL query to create the results table
         $sql_results = "
         CREATE TABLE IF NOT EXISTS {$this->wpdb->prefix}results (
             result_id BIGINT(20) NOT NULL AUTO_INCREMENT,
             user_id BIGINT(20) UNSIGNED NOT NULL,
             exercise_id BIGINT(20) NOT NULL,
-            result TEXT NOT NULL,
+            result TEXT DEFAULT NULL,
             result_date DATETIME NOT NULL,
             is_metric TINYINT(1) NOT NULL,
-            PRIMARY KEY (result_id),
+            PRIMARY KEY  (result_id),
             CONSTRAINT {$this->wpdb->prefix}fk_user FOREIGN KEY (user_id) REFERENCES {$this->wpdb->prefix}users(ID) ON DELETE CASCADE,
             CONSTRAINT {$this->wpdb->prefix}fk_exercise FOREIGN KEY (exercise_id) REFERENCES {$this->wpdb->prefix}exercises(exercise_id) ON DELETE CASCADE
         ) $charset_collate;";
 
-        // Execute the SQL queries to create tables
         include_once ABSPATH . "wp-admin/includes/upgrade.php";
-        $exercises_result = dbDelta($sql_exercises);
-        $results_result = dbDelta($sql_results);
+        dbDelta($sql_exercises);
+        dbDelta($sql_results);
 
-        // Check for any database errors
-        if (!empty($this->wpdb->last_error)) {
-        }
+        return $this->wpdb->last_error === '' || $this->wpdb->last_error === $previous_error;
     }
 
 
@@ -192,15 +252,20 @@ class ASTCC_Database_Manager
 
 
 
-    public function add_column(string $table_name, string $column_name, SQLtypes $type, int $size = 1, mixed $default = "NULL")
+    public function add_column(string $table_name, string $column_name, SQLtypes $type, int $size = 1, mixed $default = "NULL"): bool
     {
-      /*@ Add column if it does not exist and also populate it in all existing rows in the table with the default provided. */
-        $dbname = $this->wpdb->dbname;
+        /*@ Add column if it does not exist and also populate it in all existing rows in the table with the default provided. */
+        if (!in_array($table_name, self::ALLOWED_SCHEMA_TABLES, true)) {
+            return false;
+        }
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $column_name)) {
+            return false;
+        }
 
+        $dbname = $this->wpdb->dbname;
         $marks_table_name = $this->wpdb->prefix . $table_name;
 
-
-       $is_col = $this->wpdb->get_results(
+        $is_col = $this->wpdb->get_results(
             $this->wpdb->prepare(
                 "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name = %s AND TABLE_SCHEMA = %s AND COLUMN_NAME = %s",
                 $marks_table_name,
@@ -208,70 +273,81 @@ class ASTCC_Database_Manager
                 $column_name
             )
         );
-        $type_size = "{$type->value}" . "({$size})";
-        $no_size_types = ['TEXT', 'DATE', 'DATETIME', 'TIMESTAMP', 'BOOLEAN', 'TINYINT'];
-        if (empty($is_col)) {
-          
-            if ($default instanceof \BackedEnum) {
-                $default_value = $default->value;
-            } else {
-                $default_value = $default;
-            }
-
-            // 2. Format the value for the SQL query
-            $default_sql_value = 'NULL'; // Default to the NULL keyword
-
-            if (is_string($default_value) && strtoupper($default_value) !== 'NULL') {
-                // It's a string (like 'COUNT'), so quote it safely
-                $default_sql_value = $this->wpdb->prepare('%s', $default_value);
-            } elseif (is_numeric($default_value)) {
-                // It's a number (like 1), so use it directly
-                $default_sql_value = $default_value;
-            }
-            // If it was the string 'NULL', it remains 'NULL' from the initial assignment.
-
-            // 3. Build the query with the correctly formatted default value
-            $add_column = "ALTER TABLE `{$marks_table_name}` ADD `{$column_name}` {$type_size} NULL DEFAULT {$default_sql_value};";
-
-            $this->wpdb->query($add_column);
-
-            if($column_name == "exercise_type"){
-              $this->populate_execersie_type_column();
-            }
+        if (!empty($is_col)) {
+            return true;
         }
+
+        $type_size = $type->value;
+        if (!in_array($type->value, self::NO_SIZE_TYPES, true)) {
+            $type_size .= "({$size})";
+        }
+
+        $default_value = $default instanceof \BackedEnum ? $default->value : $default;
+        $default_sql_value = 'NULL';
+
+        if (is_string($default_value) && strtoupper($default_value) !== 'NULL') {
+            // A backed-enum default is a string and must stay quoted.
+            $default_sql_value = (string) $this->wpdb->prepare('%s', $default_value);
+        } elseif (is_numeric($default_value)) {
+            $default_sql_value = (string) $default_value;
+        }
+
+        $add_column = "ALTER TABLE `{$marks_table_name}` ADD `{$column_name}` {$type_size} NULL DEFAULT {$default_sql_value};";
+        $result = $this->wpdb->query($add_column);
+        if ($result === false) {
+            return false;
+        }
+
+        if ($column_name === "exercise_type") {
+            return $this->populate_execersie_type_column();
+        }
+
+        return true;
     }
 
 
-    public function change_result_datatype_in_result_table(){
-      $table_name = $this->wpdb->prefix . 'results';
-      $column_name = "result";
-      $sql = "ALTER TABLE $table_name MODIFY COLUMN $column_name TEXT";
-      $result = $this->wpdb->query( $sql );
-      if ( $result === false ) {
-          return false;
-      }
-      return true;
+    public function change_result_datatype_in_result_table(): bool
+    {
+        $table_name = $this->wpdb->prefix . 'results';
+        $current_type = $this->wpdb->get_var(
+            $this->wpdb->prepare(
+                "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s AND COLUMN_NAME = %s",
+                $this->wpdb->dbname,
+                $table_name,
+                'result'
+            )
+        );
+
+        if ($current_type === null) {
+            return false;
+        }
+        if (strtolower((string) $current_type) === 'text') {
+            return true;
+        }
+
+        $sql = "ALTER TABLE `{$table_name}` MODIFY COLUMN `result` TEXT DEFAULT NULL";
+        return $this->wpdb->query($sql) !== false;
     }
-    public function add_min_max_columns(): void
+    public function add_min_max_columns(): bool
     {
         /*@ Add min and max columns if not exist */
-        $this->add_column("exercises", "min", SQLtypes::INT, 5, 1);
-        $this->add_column("exercises", "max", SQLtypes::INT, 5, 86400);
+        $min_added = $this->add_column("exercises", "min", SQLtypes::INT, 5, 1);
+        $max_added = $this->add_column("exercises", "max", SQLtypes::INT, 5, 86400);
+
+        return $min_added && $max_added;
     }
 
-    public function add_exercise_type_column(): void
+    public function add_exercise_type_column(): bool
     {
         /*@ Add Exercise Types column if it does not exist */
-      $this->add_column("exercises", "exercise_type", SQLtypes::VARCHAR, 10, ExerciseTypes::COUNT);
-      $this->change_result_datatype_in_result_table();
-
+        return $this->add_column("exercises", "exercise_type", SQLtypes::VARCHAR, 10, ExerciseTypes::COUNT);
     }
-    public function add_exercise_description_column(): void
+    public function add_exercise_description_column(): bool
     {
-      /*@ Add Exercise Description column if it does not exist*/
-      $this->add_column("exercises", "exercise_description", SQLtypes::VARCHAR, 300, "");
+        /*@ Add Exercise Description column if it does not exist*/
+        return $this->add_column("exercises", "exercise_description", SQLtypes::VARCHAR, 300, "");
     }
-    public function populate_execersie_type_column(): void
+    public function populate_execersie_type_column(): bool
     {
         /* @ Populate the exercise type column based on the is time-based column */
         
@@ -294,7 +370,7 @@ class ASTCC_Database_Manager
         );
 
         // Execute the query
-        $this->wpdb->query($sql);
+        return $this->wpdb->query($sql) !== false;
     }
 
     /**
