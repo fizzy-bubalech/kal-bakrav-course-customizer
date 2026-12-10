@@ -80,7 +80,6 @@ final class SourcePolicyTest extends TestCase
     /**
      * ASTCC-SEC-004: no debug HTML comments in rendered output.
      */
-    #[Group('known-bug')]
     public function test_no_debug_html_comments_are_emitted(): void
     {
         $hits = $this->findMatches('/[\'"](?:<!--\s*(?:Debug|Error)|<!--Error)/');

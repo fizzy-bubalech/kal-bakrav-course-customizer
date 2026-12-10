@@ -90,7 +90,7 @@ final class ExpressionEvaluatorTest extends TestCase
     {
         $result = $this->evaluator()->process_expression([0, $expression]);
 
-        $this->assertStringContainsString('<!-- Error: Invalid expression', $result);
+        $this->assertSame('Error: Invalid expression syntax.', $result);
     }
 
     public function test_numeric_result_is_rounded_to_whole_number(): void
@@ -280,7 +280,48 @@ final class ExpressionEvaluatorTest extends TestCase
     {
         $result = $this->evaluator()->process_expression([0, '1 +']);
 
-        $this->assertStringContainsString('<!-- Error: Invalid expression', $result);
+        $this->assertSame('Error: Invalid expression syntax.', $result);
+    }
+
+    /**
+     * Rendered output must not expose the expression, variable names, or metric values.
+     *
+     * @see ASTCC-SEC-004
+     */
+    public function test_rendered_output_does_not_leak_expression_or_metric_value(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $databaseManager->shouldReceive('get_exercise_by_name')->with('top_secret_metric')->andReturn([
+            'exercise_id' => 21,
+            'is_time' => 0,
+            'exercise_type' => 'COUNT',
+        ]);
+        $databaseManager->shouldReceive('get_latest_result_by_exercise_id')->with(21)->andReturn('987654321');
+
+        $result = $this->evaluator($databaseManager)->process_expression([0, '$top_secret_metric + 1']);
+
+        $this->assertSame(987654322.0, $result);
+        $this->assertStringNotContainsString('$top_secret_metric + 1', (string) $result);
+        $this->assertStringNotContainsString('top_secret_metric', (string) $result);
+        $this->assertStringNotContainsString('987654321', (string) $result);
+        $this->assertStringNotContainsString('Debug', (string) $result);
+        $this->assertStringNotContainsString('<!--', (string) $result);
+    }
+
+    /**
+     * Evaluation errors must stay generic and never include the raw exception detail.
+     *
+     * @see ASTCC-SEC-004
+     */
+    public function test_evaluation_errors_do_not_leak_expression_payload(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $databaseManager->shouldReceive('get_exercise_by_name')->with('top_secret_metric')->andReturn(null);
+
+        $result = $this->evaluator($databaseManager)->process_expression([0, '$top_secret_metric + 1']);
+
+        $this->assertSame('Error: Unable to evaluate expression.', $result);
+        $this->assertStringNotContainsString('top_secret_metric', $result);
     }
 
     /**

@@ -80,42 +80,34 @@ class ASTCC_Expression_Evaluator
             "UTF-8"
         );
 
-        // Add debug output
-        $debug = "<!-- Debug: Expression = " . htmlspecialchars($decoded_expression) . " -->\n";
-
         try {
             if ($this->has_function_call($decoded_expression)) {
-                return $debug . "Error: Function calls are not supported.";
+                return "Error: Function calls are not supported.";
             }
 
             $variables = $this->extract_variables($decoded_expression);
-            $debug .= "<!-- Debug: Variables = " . print_r($variables, true) . " -->\n";
 
             if ($this->is_dbtype_variable($variables)) {
-                return $debug . "<!-- dbtype variable detected-->";
+                return "";
             }
 
             $variables_and_values = $this->fetch_variables_from_db($variables);
-            $debug .= "<!-- Debug: Values = " . print_r($variables_and_values, true) . " -->\n";
 
             $has_time_based = $this->has_time_based_exercise(
                 $variables_and_values
             );
-            $debug .= "<!-- Debug: Is time based = " . ($has_time_based ? 'true' : 'false') . " -->\n";
 
             $result = $this->evaluate_expression(
                 $decoded_expression,
                 $variables_and_values
             );
-            $debug .= "<!-- Debug: Result = " . print_r($result, true) . " -->\n";
 
-            return $debug . $this->format_result($result, $has_time_based);
+            return $this->format_result($result, $has_time_based);
         } catch (SyntaxError $e) {
-            return $debug . "<!-- Error: Invalid expression " . $e . "-->";
+            return "Error: Invalid expression syntax.";
         } catch (Exception $e) {
-            return $debug . "<!--Error: " . $e->getMessage() . "-->";
+            return "Error: Unable to evaluate expression.";
         }
-        return $debug . "<!--Error: Unknown-->";
     }
 
     /**
