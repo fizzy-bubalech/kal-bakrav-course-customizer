@@ -24,7 +24,7 @@ class ASTCC_Expression_Evaluator
      *
      * @param ASTCC_Database_Manager|null $database_manager
      */
-    public function __construct(ASTCC_Database_Manager $database_manager = null)
+    public function __construct(?ASTCC_Database_Manager $database_manager = null)
     {
         $this->database_manager =
             $database_manager ?? new ASTCC_Database_Manager();

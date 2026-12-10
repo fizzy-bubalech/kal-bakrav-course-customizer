@@ -102,6 +102,25 @@ final class SourcePolicyTest extends TestCase
     }
 
     /**
+     * ASTCC-TOOL-005: the plugin metadata must match the production platform.
+     */
+    public function test_plugin_header_declares_production_platform(): void
+    {
+        $header = (string) file_get_contents(
+            dirname(__DIR__, 2) . '/src/course-customizer-php8.1.php',
+            false,
+            null,
+            0,
+            1024
+        );
+
+        $this->assertMatchesRegularExpression('/^ \* Plugin Name: Course Customizer$/m', $header);
+        $this->assertMatchesRegularExpression('/^ \* Requires at least: 7\.2$/m', $header);
+        $this->assertMatchesRegularExpression('/^ \* Requires PHP: 8\.3$/m', $header);
+        $this->assertMatchesRegularExpression('/^ \* License: AGPL-3\.0-or-later$/m', $header);
+    }
+
+    /**
      * ASTCC-SEC-001: no first-party PHP logging during request processing.
      */
     public function test_request_data_is_never_logged(): void

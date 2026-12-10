@@ -62,8 +62,8 @@ to whole numbers; TIME expressions are formatted as time values.
 
 ## Requirements
 
-- WordPress 5.0+
-- PHP 8.1+
+- WordPress 7.2+
+- PHP 8.3+
 - LearnDash LMS plugin
 
 ## Configuration

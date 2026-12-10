@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-TOOL-005"
 title: "Pin plugin to PHP 8.3 to match production"
-status: "in-progress"
+status: "done"
 priority: "p1"
 type: "chore"
 area: "backend"
@@ -43,3 +43,23 @@ means dependency resolution, linting, and testing all target the wrong language 
 
 - Vendor tree regenerated against the PHP 8.3 platform as part of ASTCC-SEC-011.
   Dependency versions and audit evidence are recorded on that ticket.
+- `src/course-customizer-php8.1.php:3-10` now declares `Plugin Name: Course Customizer`,
+  `Requires at least: 7.2`, `Requires PHP: 8.3`, and `License: AGPL-3.0-or-later`,
+  matching `LICENSE`. The legacy main filename, activation path, and `0.3.7` version are
+  unchanged.
+- `README.md:65-66` now states WordPress 7.2+ and PHP 8.3+. No active metadata claim of
+  PHP 8.1 or WordPress 5.0 remains; only the legacy filename and history mention 8.1.
+- `tests/integration/EnvironmentTest.php:18-26` asserts the runtime major/minor is exactly
+  `8.3`, without pinning the patch release.
+- `tests/static/SourcePolicyTest.php:107-120` guards the plugin header platform and license.
+- Implicit nullable constructor signatures were made explicit in `ASTCC_Admin`,
+  `ASTCC_Data_Visualization`, `ASTCC_Expression_Evaluator`, `ASTCC_Quiz_Handler`,
+  `ASTCC_Reports`, and `ASTCC_Shotcodes`. No behavior changed.
+- SEC-011 left `src/composer.json` on `php: ^8.3`, platform `8.3`, and a regenerated
+  lock/vendor tree. `composer validate` is valid and `composer show --platform` reports
+  PHP 8.3 from the platform override. No dependency regeneration was needed here.
+- Host checks pass on PHP 8.5.13 CLI: default PHPUnit 138 tests / 291 assertions, Node 39
+  tests, PHPStan, PHPCS, and roadmap validation. `composer check-platform-reqs` exits 2
+  only because the local CLI lacks `ext-gd` and `ext-iconv`; PHP 8.5 satisfies `^8.3`.
+- PHP 8.3 integration/staging execution remains for the main run, which owns the ddev site.
+  This isolated worktree has no staging site or those two PHP extensions.

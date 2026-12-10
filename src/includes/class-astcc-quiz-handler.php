@@ -30,9 +30,9 @@ class ASTCC_Quiz_Handler
      * @param ASTCC_Expression_Evaluator|null $expression_evaluator
      */
     public function __construct(
-        ASTCC_Utilities $utilities = null,
-        ASTCC_Database_Manager $database_manager = null,
-        ASTCC_Expression_Evaluator $expression_evaluator = null
+        ?ASTCC_Utilities $utilities = null,
+        ?ASTCC_Database_Manager $database_manager = null,
+        ?ASTCC_Expression_Evaluator $expression_evaluator = null
     ) {
         $this->utilities = $utilities ?? new ASTCC_Utilities();
         $this->database_manager =

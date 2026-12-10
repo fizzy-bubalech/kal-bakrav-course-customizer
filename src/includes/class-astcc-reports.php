@@ -13,7 +13,7 @@ class ASTCC_Reports
 {
   private $database_manager;
 
-  public function __construct(ASTCC_Database_Manager $database_manager = null){
+  public function __construct(?ASTCC_Database_Manager $database_manager = null){
     
     $this->database_manager = $database_manager ?? new ASTCC_Database_Manager();
      

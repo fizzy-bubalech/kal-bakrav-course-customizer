@@ -15,7 +15,7 @@ class ASTCC_Admin
      *
      * @param ASTCC_Database_Manager|null $database_manager The database manager instance.
      */
-    public function __construct(ASTCC_Database_Manager $database_manager = null)
+    public function __construct(?ASTCC_Database_Manager $database_manager = null)
     {
         $this->database_manager =
             $database_manager ?? new ASTCC_Database_Manager();

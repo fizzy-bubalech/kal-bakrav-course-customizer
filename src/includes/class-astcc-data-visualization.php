@@ -21,7 +21,7 @@ class ASTCC_Data_Visualization
      * @param ASTCC_Database_Manager|null $database_manager The database manager instance.
      * @return void
      */
-    public function __construct(ASTCC_Database_Manager $database_manager = null)
+    public function __construct(?ASTCC_Database_Manager $database_manager = null)
     {
         $this->database_manager =
             $database_manager ?? new ASTCC_Database_Manager();

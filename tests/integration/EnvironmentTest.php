@@ -15,6 +15,15 @@ final class EnvironmentTest extends IntegrationTestCase
         $this->assertTrue(function_exists('learndash_get_quiz_questions'), 'LearnDash must be active');
     }
 
+    public function test_runtime_php_matches_production_minor(): void
+    {
+        $this->assertSame(
+            '8.3',
+            PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
+            'The plugin targets PHP 8.3 and the staging site must match the production minor'
+        );
+    }
+
     public function test_plugin_tables_exist(): void
     {
         global $wpdb;
