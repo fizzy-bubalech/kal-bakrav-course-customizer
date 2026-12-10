@@ -10,10 +10,19 @@ use CourseCustomizer\ASTCC_Database_Manager;
 use CourseCustomizer\ASTCC_Expression_Evaluator;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\ExpressionLanguage\SyntaxError;
 
 final class ExpressionEvaluatorTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Functions\when('esc_html')->alias(
+            static fn ($text): string => htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8')
+        );
+    }
+
     private function evaluator(?ASTCC_Database_Manager $databaseManager = null): ASTCC_Expression_Evaluator
     {
         Functions\when('add_shortcode')->justReturn(null);
@@ -39,6 +48,49 @@ final class ExpressionEvaluatorTest extends TestCase
     public function test_extract_variables(string $expression, array $expected): void
     {
         $this->assertSame($expected, array_values($this->evaluator()->extract_variables($expression)));
+    }
+
+    /** @return array<string, array{mixed, bool, float|string}> */
+    public static function formatResults(): array
+    {
+        return [
+            'numeric integer' => [12, false, 12.0],
+            'numeric float' => [12.7, false, 13.0],
+            'numeric string' => ['12.7', false, 13.0],
+            'text string' => ['hello', false, 'hello'],
+            'null' => [null, false, ''],
+            'true' => [true, false, '1'],
+            'false' => [false, false, '0'],
+            'invalid array' => [[1, 2], false, ''],
+            'time seconds' => [330, true, '00:05:30'],
+            'time zero' => [0, true, 'Invalid time'],
+            'time negative' => [-1, true, 'Invalid time'],
+            'time text' => ['hello', true, 'Invalid time'],
+        ];
+    }
+
+    #[DataProvider('formatResults')]
+    public function test_format_result_handles_supported_values(mixed $value, bool $isTime, float|string $expected): void
+    {
+        $this->assertSame($expected, $this->evaluator()->format_result($value, $isTime));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function malformedFunctionSeparators(): array
+    {
+        return [
+            'block comment' => ['constant/**/("PHP_VERSION")'],
+            'line comment' => ['constant//("PHP_VERSION")'],
+            'encoded tab' => ['constant%09("PHP_VERSION")'],
+        ];
+    }
+
+    #[DataProvider('malformedFunctionSeparators')]
+    public function test_malformed_function_separators_render_syntax_error(string $expression): void
+    {
+        $result = $this->evaluator()->process_expression([0, $expression]);
+
+        $this->assertStringContainsString('<!-- Error: Invalid expression', $result);
     }
 
     public function test_numeric_result_is_rounded_to_whole_number(): void
@@ -107,12 +159,11 @@ final class ExpressionEvaluatorTest extends TestCase
     }
 
     /**
-     * TEXT values must not crash expression evaluation.
+     * TEXT values must stay strings instead of being rounded or crashing.
      *
      * @see ASTCC-BUG-002
      */
-    #[Group('known-bug')]
-    public function test_text_variable_does_not_fatal(): void
+    public function test_text_variable_is_preserved_as_string(): void
     {
         $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
         $databaseManager->shouldReceive('get_exercise_by_name')->with('answer')->andReturn([
@@ -124,6 +175,177 @@ final class ExpressionEvaluatorTest extends TestCase
 
         $values = $this->evaluator($databaseManager)->fetch_variables_from_db(['answer']);
 
-        $this->assertArrayHasKey('answer', $values);
+        $this->assertSame(['answer' => 'hello'], $values);
+    }
+
+    /**
+     * Numeric-looking TEXT values are still text.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_numeric_looking_text_variable_is_preserved_as_string(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $databaseManager->shouldReceive('get_exercise_by_name')->with('answer')->andReturn([
+            'exercise_id' => 9,
+            'is_time' => 0,
+            'exercise_type' => 'TEXT',
+        ]);
+        $databaseManager->shouldReceive('get_latest_result_by_exercise_id')->with(9)->andReturn('00123');
+
+        $values = $this->evaluator($databaseManager)->fetch_variables_from_db(['answer']);
+
+        $this->assertSame(['answer' => '00123'], $values);
+    }
+
+    /**
+     * HTML-bearing TEXT is escaped only when it becomes rendered output.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_html_bearing_text_variable_is_escaped_in_rendered_output(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $databaseManager->shouldReceive('get_exercise_by_name')->with('answer')->andReturn([
+            'exercise_id' => 9,
+            'is_time' => 0,
+            'exercise_type' => 'TEXT',
+        ]);
+        $databaseManager->shouldReceive('get_latest_result_by_exercise_id')->with(9)->andReturn('<script>alert(1)</script>');
+
+        $result = $this->evaluator($databaseManager)->process_expression([0, '$answer']);
+
+        $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $result);
+    }
+
+    /**
+     * TEXT comparisons use the raw stored value, not the escaped output.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_text_variable_comparison_uses_raw_value(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $databaseManager->shouldReceive('get_exercise_by_name')->with('answer')->andReturn([
+            'exercise_id' => 9,
+            'is_time' => 0,
+            'exercise_type' => 'TEXT',
+        ]);
+        $databaseManager->shouldReceive('get_latest_result_by_exercise_id')->with(9)->andReturn('<b>x</b>');
+
+        $result = $this->evaluator($databaseManager)->process_expression([0, "\$answer == '<b>x</b>'"]);
+
+        $this->assertStringEndsWith('1', $result);
+    }
+
+    /**
+     * Invalid COUNT values must fail with the variable name, not a strval fatal.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_nonnumeric_count_result_throws_exception_naming_variable(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $databaseManager->shouldReceive('get_exercise_by_name')->with('score')->andReturn([
+            'exercise_id' => 11,
+            'is_time' => 0,
+            'exercise_type' => 'COUNT',
+        ]);
+        $databaseManager->shouldReceive('get_latest_result_by_exercise_id')->with(11)->andReturn('hello');
+
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage("Variable 'score'");
+
+        $this->evaluator($databaseManager)->fetch_variables_from_db(['score']);
+    }
+
+    /**
+     * Invalid syntax is thrown by the evaluator and caught by the render path.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_invalid_syntax_throws_syntax_error(): void
+    {
+        $this->expectException(SyntaxError::class);
+
+        $this->evaluator()->evaluate_expression('1 +', []);
+    }
+
+    /**
+     * Invalid syntax must render an error instead of becoming a fatal.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_invalid_syntax_is_reported_in_rendered_output(): void
+    {
+        $result = $this->evaluator()->process_expression([0, '1 +']);
+
+        $this->assertStringContainsString('<!-- Error: Invalid expression', $result);
+    }
+
+    /**
+     * Quoted text with parentheses is not a function call.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_quoted_text_with_parentheses_is_not_a_function_call(): void
+    {
+        $evaluator = $this->evaluator();
+
+        $this->assertFalse($evaluator->has_function_call("'call (me)'"));
+        $this->assertFalse($evaluator->has_function_call('"call (me)"'));
+        $this->assertFalse($evaluator->has_function_call("'it\\'s call (me)'"));
+    }
+
+    /**
+     * Arithmetic and variable names are allowed by the AST function check.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_arithmetic_and_name_nodes_are_not_function_calls(): void
+    {
+        $evaluator = $this->evaluator();
+
+        $this->assertFalse($evaluator->has_function_call('1 + 3 * 2'));
+        $this->assertFalse($evaluator->has_function_call('$a + $b'));
+    }
+
+    /**
+     * Function nodes are found anywhere in the parsed tree.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_nested_function_nodes_are_rejected(): void
+    {
+        $evaluator = $this->evaluator();
+
+        $this->assertTrue($evaluator->has_function_call('constant("PHP_VERSION")'));
+        $this->assertTrue($evaluator->has_function_call('1 + constant("PHP_VERSION")'));
+        $this->assertTrue($evaluator->has_function_call('constant(enum("Foo"))'));
+    }
+
+    /**
+     * Symfony accepts whitespace before a function call, so the AST check must too.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_function_node_with_whitespace_separator_is_rejected(): void
+    {
+        $evaluator = $this->evaluator();
+
+        $this->assertTrue($evaluator->has_function_call("constant\n(\"PHP_VERSION\")"));
+    }
+
+    /**
+     * HTML-bearing text results are escaped before reaching page HTML.
+     *
+     * @see ASTCC-BUG-002
+     */
+    public function test_html_bearing_text_result_is_escaped(): void
+    {
+        $this->assertSame(
+            '&lt;script&gt;alert(1)&lt;/script&gt;',
+            $this->evaluator()->format_result('<script>alert(1)</script>', false)
+        );
     }
 }

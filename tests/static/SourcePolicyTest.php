@@ -110,17 +110,6 @@ final class SourcePolicyTest extends TestCase
     }
 
     /**
-     * ASTCC-BUG-002: strval() takes exactly one argument.
-     */
-    #[Group('known-bug')]
-    public function test_strval_has_one_argument(): void
-    {
-        $hits = $this->findMatches('/strval\s*\([^)]*,/');
-
-        $this->assertSame([], $hits, 'Two argument strval calls: ' . json_encode($hits, JSON_PRETTY_PRINT));
-    }
-
-    /**
      * ASTCC-PERF-001 / ASTCC-BUG-004: schema changes must not run per request.
      */
     #[Group('known-bug')]

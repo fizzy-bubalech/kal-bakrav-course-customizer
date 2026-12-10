@@ -7,6 +7,7 @@
  *   - ASTCC_Utilities::validate_quiz_answers()  (COUNT and TIME branches)
  *   - ASTCC_Utilities::time_to_seconds()
  *   - ASTCC_Expression_Evaluator::extract_variables()
+ *   - ASTCC_Expression_Evaluator::format_result()  (numeric and TIME paths)
  *
  * Usage:
  *   php tests/fuzz/fuzz.php                    # 10000 iterations
@@ -28,6 +29,13 @@ if (!function_exists('add_shortcode')) {
     function add_shortcode($tag = null, $callback = null)
     {
         return true;
+    }
+}
+
+if (!function_exists('esc_html')) {
+    function esc_html($text)
+    {
+        return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
     }
 }
 
@@ -100,6 +108,7 @@ for ($i = 0; $i < $iterations; $i++) {
         'validate_quiz_answers' => static fn () => $utilities->validate_quiz_answers($input, $isTime),
         'time_to_seconds' => static fn () => $utilities->time_to_seconds($input),
         'extract_variables' => static fn () => $evaluator->extract_variables($input),
+        'format_result' => static fn () => $evaluator->format_result($input, $isTime),
     ];
 
     foreach ($calls as $name => $call) {
@@ -121,7 +130,7 @@ restore_error_handler();
 $elapsed = microtime(true) - $startedAt;
 $unknown = [];
 
-echo sprintf("fuzz seed=%d iterations=%d calls=%d elapsed=%.1fs\n", $seed, $iterations, $iterations * 3, $elapsed);
+echo sprintf("fuzz seed=%d iterations=%d calls=%d elapsed=%.1fs\n", $seed, $iterations, $iterations * 4, $elapsed);
 
 if ($found === []) {
     echo "no crashes\n";

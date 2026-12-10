@@ -118,7 +118,7 @@ E2E_RESET_SNAPSHOT=1 npx playwright test   # restore before a run
   65 errors that exist today; new errors fail CI. Shrink the baseline as tickets land.
 - `phpcs.xml.dist` runs PHPCompatibility for PHP 8.3 only, vendor excluded.
 - `tests/static/SourcePolicyTest.php` encodes rules as tests: no request logging, no
-  debug HTML comments, no `nopriv` AJAX, qualified `WP_Error`, single-argument `strval`,
+  debug HTML comments, no `nopriv` AJAX, qualified `WP_Error`,
   no per-request migrations, no autoloaded redirect option, stateful activation notice,
   dependency-checked exercise delete, opt-in uninstall. Each is grouped `known-bug`
   with its ticket until fixed.

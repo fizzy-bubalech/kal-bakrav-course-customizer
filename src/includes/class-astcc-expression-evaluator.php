@@ -9,6 +9,8 @@ if (!defined("ABSPATH")) {
 require_once __DIR__ . "/../vendor/autoload.php";
 
 use Symfony\Component\ExpressionLanguage\ExpressionLanguage;
+use Symfony\Component\ExpressionLanguage\Node\FunctionNode;
+use Symfony\Component\ExpressionLanguage\Node\Node;
 use Symfony\Component\ExpressionLanguage\SyntaxError;
 use Exception;
 use DateTime;
@@ -69,7 +71,7 @@ class ASTCC_Expression_Evaluator
      * @param array $match
      * @return string
      */
-    public function process_expression($match, $format_int = false)
+    public function process_expression($match)
     {
         $expression = trim($match[1]);
         $decoded_expression = html_entity_decode(
@@ -81,11 +83,11 @@ class ASTCC_Expression_Evaluator
         // Add debug output
         $debug = "<!-- Debug: Expression = " . htmlspecialchars($decoded_expression) . " -->\n";
 
-        if ($this->has_function_call($decoded_expression)) {
-            return $debug . "Error: Function calls are not supported.";
-        }
-
         try {
+            if ($this->has_function_call($decoded_expression)) {
+                return $debug . "Error: Function calls are not supported.";
+            }
+
             $variables = $this->extract_variables($decoded_expression);
             $debug .= "<!-- Debug: Variables = " . print_r($variables, true) . " -->\n";
 
@@ -107,7 +109,7 @@ class ASTCC_Expression_Evaluator
             );
             $debug .= "<!-- Debug: Result = " . print_r($result, true) . " -->\n";
 
-            return $debug . $this->format_result($result, $has_time_based && !$format_int);
+            return $debug . $this->format_result($result, $has_time_based);
         } catch (SyntaxError $e) {
             return $debug . "<!-- Error: Invalid expression " . $e . "-->";
         } catch (Exception $e) {
@@ -133,54 +135,45 @@ class ASTCC_Expression_Evaluator
     }
 
     /**
-     * Test output function
-     *
-     * @return string
-     */
-    public function test_output()
-    {
-        return "WORKED";
-    }
-
-    /**
      * Check if expression has a function call
      *
      * @param string $expression
-     * @param array $allowed_functions
      * @return bool
      */
-    public function has_function_call($expression, $allowed_functions = [])
+    public function has_function_call($expression)
     {
         // Function calls are not part of the plugin's arithmetic expression contract.
-        // Deny them all rather than trying to enumerate dangerous Symfony functions.
-        return preg_match('/\b[a-zA-Z_][a-zA-Z0-9_]*\s*\(/', $expression) === 1;
+        // Let Symfony's parser classify the expression instead of guessing with
+        // regular expressions, then reject any FunctionNode in the parsed tree.
+        $expression = (string) $expression;
+        $expressionLanguage = new ExpressionLanguage();
+        $parsed_expression = $expressionLanguage->parse(
+            str_replace('$', "", $expression),
+            $this->extract_variables($expression)
+        );
+
+        return $this->contains_function_node($parsed_expression->getNodes());
     }
 
     /**
-     * Handle function call in expression
+     * Recursively check a parsed expression tree for a function call.
      *
-     * @param string $input_string
-     * @param array $function_array
-     * @return string|null
+     * @param Node $node
+     * @return bool
      */
-    function handle_function_call($input_string, $function_array)
+    private function contains_function_node(Node $node)
     {
-        foreach ($function_array as $func_name => $func_call) {
-            if (preg_match("/int\s*\((.*?)\)/", $input_string)) {
-                preg_match_all(
-                    "/int\s*\((.*?)\)/",
-                    $input_string,
-                    $matches,
-                    PREG_SET_ORDER
-                );
-                return $this->process_expression([0, $matches[0][1]], true);
-            } else if (strpos($input_string, $func_name) !== false) {
-                // Function name found in string, execute the function
-                return $func_call;
+        if ($node instanceof FunctionNode) {
+            return true;
+        }
+
+        foreach ($node->nodes as $child) {
+            if ($child instanceof Node && $this->contains_function_node($child)) {
+                return true;
             }
         }
-        // No matching function found
-        return null;
+
+        return false;
     }
 
     /**
@@ -223,7 +216,6 @@ class ASTCC_Expression_Evaluator
                 );
             }
             $exercise_id = $exercise["exercise_id"];
-            $is_time = $exercise["is_time"];
             $exercise_type = $exercise["exercise_type"];
             $value = $this->database_manager->get_latest_result_by_exercise_id(
                 $exercise_id
@@ -234,7 +226,17 @@ class ASTCC_Expression_Evaluator
                     "Metric entry '$variable' not found for user."
                 );
             }
-            $variables_and_values[$variable] = is_numeric($value) ? round($value, 0) : round(strval($value, 0));
+
+            if ($exercise_type === "TEXT") {
+                // Preserve TEXT answers, including numeric-looking ones, as strings.
+                $variables_and_values[$variable] = $value;
+            } elseif (is_numeric($value) && is_finite((float) $value)) {
+                $variables_and_values[$variable] = round((float) $value, 0);
+            } else {
+                throw new Exception(
+                    "Variable '$variable' has a non-numeric $exercise_type result."
+                );
+            }
         }
 
         return $variables_and_values;
@@ -282,42 +284,51 @@ class ASTCC_Expression_Evaluator
             }
         }
 
-        try {
-            $result = $expressionLanguage->evaluate(
-                $stripped_expression,
-                $variable_values
-            );
-
-            return $result;
-        } catch (SyntaxError $e) {
-            return "Error: Invalid expression syntax. " . $e;
-        } catch (Exception $e) {
-            return "Error: Illegal expression.";
-        }
+        return $expressionLanguage->evaluate(
+            $stripped_expression,
+            $variable_values
+        );
     }
-
-    public function format_int() {}
 
     /**
      * Format the result
      *
      * @param mixed $result
      * @param bool $is_time
-     * @return string
+     * @return float|string
      */
     public function format_result($result, $is_time)
     {
         if ($is_time) {
-            // Format time as HH:MM:SS
-            $result = round(strval($result));
-            $time = new DateTime("@$result");
-            $formatted_time = $time->format("H:i:s");
-            // Check if the formatted time is valid
-            if ($formatted_time === "00:00:00") {
+            if (!is_numeric($result) || !is_finite((float) $result)) {
                 return "Invalid time";
             }
-            return $formatted_time;
+
+            $seconds = round((float) $result);
+            if ($seconds <= 0) {
+                return "Invalid time";
+            }
+
+            $time = new DateTime("@$seconds");
+            return $time->format("H:i:s");
         }
-        return is_numeric($result) ? round($result, 0) : round(strval($result, 0));
+
+        if (is_bool($result)) {
+            return $result ? "1" : "0";
+        }
+
+        if ($result === null || is_array($result) || is_object($result) || is_resource($result)) {
+            return "";
+        }
+
+        if (is_numeric($result) && is_finite((float) $result)) {
+            return round((float) $result, 0);
+        }
+
+        if (is_string($result)) {
+            return esc_html($result);
+        }
+
+        return "";
     }
 }
