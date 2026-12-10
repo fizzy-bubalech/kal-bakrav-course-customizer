@@ -175,7 +175,7 @@ final class ReleaseScriptsTest extends TestCase
         $this->assertStringContainsString('Failed to clear ', $db);
         $this->assertStringContainsString('row(s) remain', $db);
 
-        foreach (['requestAction', 'waitForAjaxAction', 'completeQuiz', 'openQuiz'] as $helper) {
+        foreach (['requestAction', 'waitForAjaxAction', 'waitForCourseCustomizer', 'completeQuiz', 'openQuiz'] as $helper) {
             $this->assertMatchesRegularExpression(
                 '/\b(?:async )?function ' . preg_quote($helper, '/') . '\s*\(/',
                 $quiz,

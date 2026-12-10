@@ -31,6 +31,21 @@ function waitForAjaxAction(page: Page, action: string): Promise<Response> {
 }
 
 /**
+ * Wait for the plugin to finish loading properties, attaching handlers, and
+ * replacing TIME inputs. Filling before this point can leave the submit button
+ * disabled or let the TIME replacement overwrite values with 00.
+ */
+async function waitForCourseCustomizer(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => (window as unknown as {
+      CourseCustomizer?: { initialized?: boolean };
+    }).CourseCustomizer?.initialized === true,
+    undefined,
+    { timeout: 30_000 },
+  );
+}
+
+/**
  * Skips the whole spec when the role has no stored session, which happens on a
  * bare checkout with no E2E_*_USER credentials set.
  */
@@ -66,6 +81,7 @@ export async function completeQuiz(
   page: Page,
   values: { count: string; time: string },
 ): Promise<void> {
+  await waitForCourseCustomizer(page);
   const items = page.locator('.wpProQuiz_listItem');
   await items.first().waitFor({ state: 'attached' });
   const total = await items.count();
@@ -131,4 +147,5 @@ export async function openQuiz(page: Page): Promise<void> {
   test.skip(!quizPath, 'E2E_QUIZ_PATH not set');
   await page.goto(quizPath as string);
   await expect(page.locator('.wpProQuiz_content')).toBeVisible();
+  await waitForCourseCustomizer(page);
 }

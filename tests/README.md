@@ -297,6 +297,10 @@ Observed quiz DOM (LearnDash 4.22 + Elementor quiz widget, staging quiz 14339):
   native `.wpProQuiz_list`. Keeping it inside makes native `checkAnswers` process the
   same question twice and can prevent `sendCompletedQuiz`; the test still exercises the
   plugin's ordinary-question path while leaving the native completion lifecycle intact.
+- `openQuiz()`/`completeQuiz()` wait for `window.CourseCustomizer.initialized === true`
+  before filling answers. This is the plugin's real initialization state, not a sleep:
+  TIME inputs and submit handlers are not reliable before it. A failed init now times out
+  instead of producing a false disabled-button or `00` shape failure.
 - `completeQuiz()` waits for the custom `save_quiz_results` response plus LearnDash's
   native `ld_adv_quiz_pro_ajax` check and `wp_pro_quiz_completed_quiz` completion
   responses. It does not return while LearnDash is still committing `_sfwd-quizzes`.

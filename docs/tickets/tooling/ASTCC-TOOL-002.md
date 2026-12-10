@@ -194,4 +194,18 @@ Latest real-browser corrections:
 - Added an assertion that the synthetic ordinary question is outside
   `.wpProQuiz_list`; the reset and completion anti-race checks are unchanged.
 
+Mobile initialization race:
+
+- Real browser evidence: desktop cases passed, but mobile second attempt reached
+  `completeQuiz()` before `CourseCustomizer.initialized` was true. The submit button
+  stayed disabled and TIME double-boxes showed `00`; the property/type request could
+  still save a valid row once the continue helper resumed. This is a test timing race,
+  not a product validation failure.
+- `openQuiz()` and `completeQuiz()` now wait with `page.waitForFunction` for
+  `window.CourseCustomizer?.initialized === true` before filling answers. This is the
+  plugin's actual initialization state, not an arbitrary sleep. Initialization failure
+  now times out with a useful error instead of a false disabled-button/`00` failure.
+- Native completion wait and all retry/reset assertions remain unchanged. Main should run
+  the mobile two-attempt case twice for flake confirmation, then the full E2E suite.
+
 This ticket is left `in-progress` until those real staging checks pass.
