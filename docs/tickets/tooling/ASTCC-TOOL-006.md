@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-TOOL-006"
 title: "Build local ddev staging that matches production"
-status: "blocked"
+status: "done"
 priority: "p1"
 type: "chore"
 area: "ci"
@@ -108,3 +108,34 @@ contact, no destructive wipes, no edits to imported rows.
   imported exercises; 2 `e2e_*`/fixture users exist; no `fixture_*` result rows.
   Staging is therefore a functional test copy, not byte-identical to the production
   export.
+
+### 2026-12-10 — object cache blocker resolved
+
+Installed the production API, not a shim. The drop-in requires `Class Memcache`
+(`object-cache.php:8`, `new Memcache()` at `:411`); `Memcached` is a different extension.
+Sury carries `php8.3-memcache` (PECL memcache 8.2 built for PHP 8.3), so staging now
+declares it through DDEV:
+
+- external `.ddev/config.yaml`: `webimage_extra_packages: [php8.3-memcache]`.
+- external `public_html/wp-config.php`: `$memcached_servers` points at the ddev
+  `memcached:11211` sidecar instead of the production-local `127.0.0.1:11211`.
+- external `.ddev/php/zz-astcc-cache-parity.ini` plus `.ddev/astcc-cache-parity.php`:
+  the imported drop-in deliberately skips initialisation when `$_SERVER['argv']` is set,
+  so plain WP-CLI hides it. The parity file clears argv only for the `wp cache type`
+  diagnostic; no web request or other CLI command is changed.
+- external `.ddev/README.astcc.md` records these paths and the revert steps.
+
+Proof after `ddev restart`:
+
+- `ddev exec php -m | grep -x memcache` → `memcache`.
+- `class_exists("Memcache")` → `true`; `wp_using_ext_object_cache()` → `true` in a
+  non-CLI process.
+- `ddev wp cache type` → `Memcache` (not `Default`).
+- Two independent `ddev exec php` processes load
+  `/wp-content/object-cache.php`: process A `set=true`; process B `get='survives'`;
+  process C `delete=true`; process D `get=false`. Probe file and key removed.
+- HTTP smoke after rebuild: home 200 (271,345 bytes), `wp-login.php` 200 (15,975 bytes),
+  course 200 (161,213 bytes) with LearnDash markup. No new PHP fatal or parse error in
+  `wp-content/debug.log`.
+
+All acceptance criteria now pass.
