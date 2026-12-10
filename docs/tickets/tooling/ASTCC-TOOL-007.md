@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-TOOL-007"
 title: "Prevent test suites from mutating production"
-status: "open"
+status: "done"
 priority: "p1"
 type: "chore"
 area: "ci"
@@ -33,3 +33,10 @@ comments to warn against production. A mistyped URL, root, or project path can d
 ### 2026-12-10
 
 - Registered the safety gap found during audit; no destructive suite was run during that audit.
+- Added pre-bootstrap integration checks for explicit opt-in, environment, and exact roots.
+- Added loaded-WordPress environment and allowed-host checks shared by integration and seed fixtures.
+- Added browser host, opt-in, fixture-user, and student-identity guards before every WP-CLI call.
+- Guarded snapshot create/restore and document-only `list` remains non-destructive.
+- Added four PHPUnit safety tests and direct Node checks for missing opt-in, production hosts,
+  and real-learner rejection. Unsafe integration and snapshot dry runs exit 1 before mutation.
+- Updated CI environment declarations, E2E example, integration, seed, and snapshot instructions.

@@ -24,11 +24,26 @@ if (!is_file($wpRoot . '/wp-load.php')) {
     exit(1);
 }
 
+require dirname(__DIR__) . '/fixtures/require-staging.php';
+try {
+    astcc_test_preflight($wpRoot);
+} catch (RuntimeException $error) {
+    fwrite(STDERR, '[integration safety] ' . $error->getMessage() . "\n");
+    exit(1);
+}
+
 if (!defined('SAVEQUERIES')) {
     define('SAVEQUERIES', true);
 }
 
 require $wpRoot . '/wp-load.php';
+
+try {
+    astcc_test_runtime();
+} catch (RuntimeException $error) {
+    fwrite(STDERR, '[integration safety] ' . $error->getMessage() . "\n");
+    exit(1);
+}
 
 $pluginClasses = class_exists('CourseCustomizer\\ASTCC_Database_Manager');
 

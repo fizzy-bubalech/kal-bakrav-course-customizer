@@ -28,12 +28,31 @@ npm install
 npx playwright install chromium
 ```
 
+## Destructive-test safety
+
+Integration, fixture, snapshot, and Playwright database helpers mutate a real WordPress site.
+They now stop before WordPress loads or SQL executes unless all required safety settings pass:
+
+- `ASTCC_ALLOW_DESTRUCTIVE_TESTS=1`
+- `WP_ENVIRONMENT_TYPE=local` or `staging`
+- `E2E_BASE_URL` and `home_url()` match `ASTCC_TEST_ALLOWED_HOSTS`
+- Integration `WP_ROOT` matches `ASTCC_EXPECTED_WP_ROOT`
+- All mutated accounts appear in `E2E_FIXTURE_USERS`
+
+Defaults allow only `kalbakrav-co-il.ddev.site`, `/var/www/html/public_html`, and
+`e2e_student,e2e_admin`. Do not add a production hostname or real learner to bypass a failure.
+Start with new fixture accounts instead. Existing local fixture usernames can be listed explicitly
+in `E2E_FIXTURE_USERS` after verifying that they have no real student data.
+
 Seed the staging accounts (staging only, never production):
 
 ```bash
 cd ~/Projects/kalbakrav.co.il
 ddev exec bash -lc 'cd /var/www/html/public_html && \
-  E2E_STUDENT_PASS="..." E2E_ADMIN_PASS="..." E2E_COURSE_ID=14265 \
+  ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging \
+  ASTCC_TEST_ALLOWED_HOSTS=kalbakrav-co-il.ddev.site \
+  E2E_FIXTURE_USERS=e2e_student,e2e_admin E2E_STUDENT_PASS="..." \
+  E2E_ADMIN_PASS="..." E2E_COURSE_ID=14265 \
   wp eval-file /home/ast/Projects/kal-bakrav-course-customizer/tests/fixtures/seed.php'
 ```
 
@@ -69,8 +88,10 @@ tables) at the cost of touching the staging database.
 
 ```bash
 cd ~/Projects/kalbakrav.co.il
-ddev exec bash /home/ast/Projects/kal-bakrav-course-customizer/tests/integration/run.sh
-ddev exec bash .../run.sh --group known-bug
+ddev exec bash -lc 'ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging \
+  bash /home/ast/Projects/kal-bakrav-course-customizer/tests/integration/run.sh'
+ddev exec bash -lc 'ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 WP_ENVIRONMENT_TYPE=staging \
+  bash /home/ast/Projects/kal-bakrav-course-customizer/tests/integration/run.sh --group known-bug'
 ```
 
 Covers: environment sanity, table existence, `add_exercise` column persistence,
@@ -81,7 +102,10 @@ date tiebreak. It creates and deletes its own fixture exercises and result rows.
 Fixtures and snapshots:
 
 ```bash
-ddev snapshot --name e2e-baseline     # after seed.php
+cd ~/Projects/kalbakrav.co.il
+ASTCC_ALLOW_DESTRUCTIVE_TESTS=1 bash \
+  /home/ast/Projects/kal-bakrav-course-customizer/tests/fixtures/snapshot.sh create e2e-baseline
+set -a; . /home/ast/Projects/kal-bakrav-course-customizer/playwright/.env; set +a
 E2E_RESET_SNAPSHOT=1 npx playwright test   # restore before a run
 ```
 

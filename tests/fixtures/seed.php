@@ -12,8 +12,23 @@
  * Never point this at production: it resets passwords for its own test accounts.
  */
 
+require __DIR__ . '/require-staging.php';
+try {
+    astcc_test_runtime();
+} catch (RuntimeException $error) {
+    fwrite(STDERR, '[seed safety] ' . $error->getMessage() . "\n");
+    exit(1);
+}
+
 $studentLogin = getenv('E2E_STUDENT_USER') ?: 'e2e_student';
 $adminLogin = getenv('E2E_ADMIN_USER') ?: 'e2e_admin';
+try {
+    astcc_test_assert_fixture_user($studentLogin);
+    astcc_test_assert_fixture_user($adminLogin);
+} catch (RuntimeException $error) {
+    fwrite(STDERR, '[seed safety] ' . $error->getMessage() . "\n");
+    exit(1);
+}
 $studentPass = getenv('E2E_STUDENT_PASS');
 $adminPass = getenv('E2E_ADMIN_PASS');
 $courseId = (int) (getenv('E2E_COURSE_ID') ?: 0);

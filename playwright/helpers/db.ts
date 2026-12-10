@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { assertSafeBrowserEnvironment, assertSafeDestructiveUser } from './safety';
 
 /**
  * Thin wrapper around wp-cli inside ddev.
@@ -12,6 +13,7 @@ import path from 'node:path';
 const projectDir = process.env.DDEV_PROJECT_DIR ?? path.join(process.env.HOME ?? '', 'Projects/kalbakrav.co.il');
 
 export function wpCli(args: string[], input?: string): string {
+  assertSafeBrowserEnvironment();
   // The ddev docker socket needs the docker group. `newgrp` obtains it without a
   // re-login, which keeps this working from CI and from agent shells alike.
   const command = ['ddev', 'wp', ...args.map((arg) => `'${arg.replace(/'/g, `'\\''`)}'`)].join(' ');
@@ -76,6 +78,7 @@ export function countResults(userLogin: string, exerciseId: number | string): nu
  * run start from a clean quiz, without touching real learners.
  */
 export function resetQuizAttempts(userLogin: string): void {
+  assertSafeDestructiveUser(userLogin);
   const userId = sql(`SELECT ID FROM ini_users WHERE user_login = '${userLogin}'`);
   if (!userId) {
     throw new Error(`[e2e] user not found: ${userLogin}`);
@@ -95,6 +98,7 @@ export function resetQuizAttempts(userLogin: string): void {
 
 /** Removes E2E rows so repeated runs do not pollute admin reports. */
 export function purgeResults(userLogin: string): void {
+  assertSafeDestructiveUser(userLogin);
   const userId = sql(`SELECT ID FROM ini_users WHERE user_login = '${userLogin}'`);
   if (!userId) {
     return;
