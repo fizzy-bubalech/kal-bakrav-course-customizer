@@ -131,6 +131,10 @@ releases. After the user publishes, inspect the release with
 
 ## Changelog
 
+### 0.4.1-rc2
+
+- Release candidate 0.4.1-rc2 for the 0.4.1 release.
+
 ### 0.4.1-rc1
 
 - Release candidate 0.4.1-rc1 for the 0.4.1 release.
