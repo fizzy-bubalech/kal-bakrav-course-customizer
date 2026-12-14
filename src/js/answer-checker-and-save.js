@@ -6,6 +6,7 @@ window.CourseCustomizer = {
   questionsExerciseProperties: {},
   submissionId: null,
   submissionInProgress: false,
+  forwardingFinishClick: false,
   initialized: false,
 };
 
@@ -34,8 +35,8 @@ function validateDependencies() {
   return true;
 }
 
-// Disable all quiz navigation buttons
-function disableAllQuizNavigationButtons() {
+// Set disabled state for all quiz navigation buttons
+function setQuizNavigationButtonsDisabled(disabled) {
   try {
     const buttons = {
       back: document.querySelectorAll('.wpProQuiz_button[name="back"]'),
@@ -47,13 +48,23 @@ function disableAllQuizNavigationButtons() {
 
     Object.values(buttons).forEach((buttonGroup) => {
       buttonGroup.forEach((button) => {
-        button.disabled = true;
+        button.disabled = disabled;
       });
     });
   } catch (error) {
-    console.error("Error disabling quiz buttons:", error);
+    console.error("Error updating quiz buttons:", error);
     throw error;
   }
+}
+
+// Disable all quiz navigation buttons
+function disableAllQuizNavigationButtons() {
+  setQuizNavigationButtonsDisabled(true);
+}
+
+// Re-enable all quiz navigation buttons (used for ordinary untracked quizzes)
+function enableAllQuizNavigationButtons() {
+  setQuizNavigationButtonsDisabled(false);
 }
 function add_procced_button_tooltip(procced_button){
     const wrapper = document.createElement('span');
@@ -135,6 +146,7 @@ async function loadQuestionExerciseProperties() {
 
     const response = await fetch(myAjax.ajaxurl, {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
@@ -183,6 +195,22 @@ function getTrackedQuestionIds(questionProperties) {
 
 function hasTrackedQuestions(questionProperties) {
   return getTrackedQuestionIds(questionProperties).length > 0;
+}
+
+function reconcileExistingAnswer(questionItem, questionId) {
+  const existingAnswer = getAnswerFromQuestionItem(questionItem);
+  if (
+    existingAnswer === null ||
+    existingAnswer === undefined ||
+    (typeof existingAnswer === "string" && existingAnswer.trim() === "") ||
+    (Array.isArray(existingAnswer) && existingAnswer.length === 0)
+  ) {
+    return;
+  }
+
+  CourseCustomizer.currentAnswers[questionId] = existingAnswer;
+  const validationResult = validateAndStoreAnswer(questionId);
+  CourseCustomizer.questionsAreRight[questionId] = validationResult === true;
 }
 
 // Attach event listeners to questions
@@ -236,6 +264,7 @@ function attachQuestionListeners() {
               handleQuestionKeyStroke(e, questionItem, questionId),
             );
           });
+          reconcileExistingAnswer(questionItem, questionId);
           return;
         }
       }
@@ -259,11 +288,17 @@ function attachQuestionListeners() {
         inputElement.addEventListener("input", (e) =>
           handleQuestionKeyStroke(e, questionItem, questionId),
         );
+        reconcileExistingAnswer(questionItem, questionId);
       }
     } catch (error) {
       console.error("Error attaching listener to question:", error);
     }
   });
+
+  const button = document.querySelector(
+    '.wpProQuiz_QuestionButton:not([style*="display: none"])',
+  );
+  toggleProceedButtonVisibility(button, areAllTrackedQuestionsRight());
 
   return true;
 }
@@ -323,6 +358,16 @@ function setupTimeInputs(questionItem, originalInput, questionId) {
 
   // Insert the new UI right after the original input.
   originalInput.parentNode.insertBefore(container, originalInput.nextSibling);
+
+  // Keep the visible minute/second boxes aligned with any value typed before
+  // initialization finished, or clear unparseable pre-init text.
+  const preExistingSeconds = parseTimeAnswerToSeconds(originalInput.value);
+  if (preExistingSeconds !== null) {
+    minutesField.input.value = String(Math.floor(preExistingSeconds / 60));
+    secondsField.input.value = String(preExistingSeconds % 60);
+  } else if (originalInput.value) {
+    originalInput.value = "";
+  }
 
   // Tell showAnswerPopup to anchor against the visible container instead of
   // the hidden original input (whose bounding rect would be at 0,0).
@@ -630,26 +675,45 @@ function getSubmissionId() {
   return CourseCustomizer.submissionId;
 }
 
+function clearInitializationError() {
+  try {
+    const existing = document.getElementById("courseCustomizerError");
+    if (existing) {
+      existing.remove();
+    }
+  } catch (error) {
+    console.error("Error clearing initialization error:", error);
+  }
+}
+
 // Submit all answers
 async function submitAllAnswers() {
   if (CourseCustomizer.submissionInProgress) return false;
   if (!areAllTrackedQuestionsRight()) return false;
   CourseCustomizer.submissionInProgress = true;
+  clearInitializationError();
 
   try {
-    const response = await fetch(myAjax.ajaxurl, {
+    const bodyParams = new URLSearchParams({
+      action: "save_quiz_results",
+      quizData: JSON.stringify(CourseCustomizer.validAnswers),
+      quiz_id: getQuizId(),
+      submission_id: getSubmissionId(),
+      nonce: myAjax.nonce,
+    });
+    const fetchOptions = {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({
-        action: "save_quiz_results",
-        quizData: JSON.stringify(CourseCustomizer.validAnswers),
-        quiz_id: getQuizId(),
-        submission_id: getSubmissionId(),
-        nonce: myAjax.nonce,
-      }),
-    });
+      body: bodyParams,
+    };
+    if (bodyParams.toString().length < 60000) {
+      fetchOptions.keepalive = true;
+    }
+
+    const response = await fetch(myAjax.ajaxurl, fetchOptions);
 
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
@@ -681,20 +745,90 @@ async function submitAllAnswers() {
   }
 }
 
-// Handle button clicks
+function findQuizButton(target) {
+  if (!target) return null;
+  if (typeof target.closest === "function") {
+    return target.closest(".wpProQuiz_button");
+  }
+  return target.classList?.contains?.("wpProQuiz_button") ? target : null;
+}
+
+function isFinishQuizButton(button) {
+  if (!button) return false;
+  const buttonText = String(button.value || button.textContent || "").trim();
+  if (
+    ["Finish Quiz", "סיים מבדק", "סיים מבחן", "סיום מבדק", "סיום מבחן"].includes(
+      buttonText,
+    )
+  ) {
+    return true;
+  }
+  if (button.name === "checkSingle") {
+    return (
+      !buttonText.toLowerCase().includes("summary") &&
+      !buttonText.includes("סיכום")
+    );
+  }
+  return false;
+}
+
+function forwardFinishButtonClick(button) {
+  if (!button || typeof button.click !== "function") return;
+  button.disabled = false;
+  CourseCustomizer.forwardingFinishClick = true;
+  try {
+    button.click();
+  } finally {
+    CourseCustomizer.forwardingFinishClick = false;
+  }
+}
+
+// Handle button clicks in the capture phase so custom saving finishes before
+// LearnDash's native handler locks the quiz and consumes the attempt.
 function handleButtonClick(e) {
   try {
-    if (!e.target.classList.contains("wpProQuiz_button")) return;
+    const button = findQuizButton(e.target);
+    if (!button) return;
 
-    const buttonText = e.target.value || e.target.textContent.trim();
-    const isFinishButton = ["Finish Quiz", "סיים מבדק", "סיים מבחן"].includes(buttonText);
-    const isBackButton = buttonText === "back" || e.target.name === "back";
-
-    if (isFinishButton) {
-      submitAllAnswers().catch(() => {});
-    } else {
+    if (!isFinishQuizButton(button)) {
       CourseCustomizer.currentAnswers = {};
+      return;
     }
+
+    if (CourseCustomizer.forwardingFinishClick) {
+      CourseCustomizer.forwardingFinishClick = false;
+      return;
+    }
+
+    if (typeof e.preventDefault === "function") {
+      e.preventDefault();
+    }
+    if (typeof e.stopPropagation === "function") {
+      e.stopPropagation();
+    }
+    if (typeof e.stopImmediatePropagation === "function") {
+      e.stopImmediatePropagation();
+    }
+
+    if (
+      CourseCustomizer.submissionInProgress ||
+      !areAllTrackedQuestionsRight()
+    ) {
+      return;
+    }
+
+    button.disabled = true;
+    submitAllAnswers()
+      .then((saved) => {
+        if (saved) {
+          forwardFinishButtonClick(button);
+        } else {
+          button.disabled = !areAllTrackedQuestionsRight();
+        }
+      })
+      .catch(() => {
+        button.disabled = !areAllTrackedQuestionsRight();
+      });
   } catch (error) {
     console.error("Error handling button click:", error);
   }
@@ -729,6 +863,10 @@ async function init() {
     // Validate dependencies first
     validateDependencies();
 
+    // Fail closed while loading question properties so an autostart quiz
+    // cannot be submitted natively before tracking state is known.
+    disableAllQuizNavigationButtons();
+
     // Load all required data concurrently
     const [questionProperties] = await Promise.all([
       loadQuestionExerciseProperties(),
@@ -739,21 +877,21 @@ async function init() {
     //console.log("Question exercies properties", CourseCustomizer.questionsExerciseProperties);
 
     if (!hasTrackedQuestions(questionProperties)) {
-      // An ordinary quiz has no tracked questions by design. Leave native
-      // LearnDash behaviour intact and do not show an error for it.
+      // An ordinary quiz has no tracked questions by design. Restore native
+      // LearnDash behaviour and do not show an error for it.
+      enableAllQuizNavigationButtons();
       console.info("No tracked quiz questions found; custom handling disabled.");
       return;
     }
-    // Disable navigation buttons only after tracking is known to be available.
-    disableAllQuizNavigationButtons();
+
     // Attach listeners only after data is loaded
     attachQuestionListeners();
 
     //Add the submit checkbox
     add_checkbox();
 
-    // Add click handler
-    document.addEventListener("click", handleButtonClick);
+    // Add click handler in capture phase so custom save completes before LearnDash finishes
+    document.addEventListener("click", handleButtonClick, true);
 
     // Mark as initialized
     CourseCustomizer.initialized = true;
@@ -761,7 +899,9 @@ async function init() {
     console.info("Quiz initialization completed successfully");
   } catch (error) {
     console.error("Failed to initialize quiz:", error);
-    showInitializationError("Custom answer tracking failed to initialize.");
+    showInitializationError(
+      "אירעה שגיאה בטעינת המבדק. יש לרענן את העמוד לפני השליחה. (Custom answer tracking failed to initialize.)",
+    );
     throw error;
   }
 }

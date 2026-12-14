@@ -203,6 +203,41 @@ export function purgeResults(userLogin: string): void {
   sql(`DELETE FROM ini_results WHERE user_id = ${userId}`);
 }
 
+/**
+ * Grants or revokes LearnDash course access for an allowed E2E fixture user,
+ * then flushes the persistent object cache so web requests see the change.
+ */
+export function setCourseAccess(userLogin: string, courseId: number, grant: boolean): void {
+  assertSafeDestructiveUser(userLogin);
+  const safeCourseId = Math.trunc(courseId);
+  if (!Number.isInteger(safeCourseId) || safeCourseId < 1) {
+    throw new Error(`[e2e] Invalid courseId: ${courseId}`);
+  }
+  const removeFlag = grant ? 'false' : 'true';
+  wpCli([
+    'eval',
+    `$u = get_user_by('login', '${userLogin}'); if (!$u) { exit(1); } ld_update_course_access((int) $u->ID, ${safeCourseId}, ${removeFlag});`,
+  ]);
+  const flushed = objectCacheProbe('flush');
+  if (flushed !== 'flushed') {
+    throw new Error(`[e2e] Object-cache flush failed after course access change: ${flushed}`);
+  }
+}
+
+/** Resolves the relative URL of a LearnDash quiz inside a specific course context. */
+export function quizStepPath(quizId: number, courseId: number): string {
+  const safeQuizId = Math.trunc(quizId);
+  const safeCourseId = Math.trunc(courseId);
+  const relative = wpCli([
+    'eval',
+    `echo wp_make_link_relative(learndash_get_step_permalink(${safeQuizId}, ${safeCourseId}));`,
+  ]);
+  if (!relative || !relative.startsWith('/')) {
+    throw new Error(`[e2e] Could not resolve step permalink for quiz ${safeQuizId} in course ${safeCourseId}: ${relative}`);
+  }
+  return relative;
+}
+
 /** Returns the current staging debug.log size, or 0 when the file does not exist. */
 export function debugLogSize(): number {
   const output = wpCli([

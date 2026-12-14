@@ -10,10 +10,17 @@ namespace ASTCC\Tests\Integration;
 final class SaveQuizResultsGuardTest extends IntegrationTestCase
 {
     private const QUIZ_ID = 14339;
+    private const SHARED_QUIZ_ID = 1366;
+    private const SHARED_PRIMARY_COURSE_ID = 2988;
+    private const SHARED_SECONDARY_COURSE_ID = 1504;
+    private const FREE_FORM_QUIZ_ID = 3044;
+    private const FREE_FORM_SECONDARY_COURSE_ID = 6744;
     private const SUBMISSION_ID = 'integration_submission_0001';
 
     private array $createdResultIds = [];
     private array $submissionLocks = [];
+    /** @var list<array{user_id: int, course_id: int}> */
+    private array $grantedCourseAccess = [];
 
     protected function tearDown(): void
     {
@@ -25,8 +32,12 @@ final class SaveQuizResultsGuardTest extends IntegrationTestCase
             delete_option($lockName);
             wp_clear_scheduled_hook('astcc_delete_submission_lock', [$lockName]);
         }
+        foreach ($this->grantedCourseAccess as $grant) {
+            ld_update_course_access($grant['user_id'], $grant['course_id'], true);
+        }
         $this->createdResultIds = [];
         $this->submissionLocks = [];
+        $this->grantedCourseAccess = [];
         wp_set_current_user(0);
 
         parent::tearDown();
@@ -49,12 +60,15 @@ final class SaveQuizResultsGuardTest extends IntegrationTestCase
         );
     }
 
-    private function preparePost(mixed $quizData, string $submissionId = self::SUBMISSION_ID): void
-    {
+    private function preparePost(
+        mixed $quizData,
+        string $submissionId = self::SUBMISSION_ID,
+        int $quizId = self::QUIZ_ID
+    ): void {
         $_POST = [
             'nonce' => wp_create_nonce('my_ajax_nonce'),
             'quizData' => $quizData,
-            'quiz_id' => self::QUIZ_ID,
+            'quiz_id' => $quizId,
             'submission_id' => $submissionId,
         ];
         $_REQUEST = $_POST;
@@ -82,9 +96,9 @@ final class SaveQuizResultsGuardTest extends IntegrationTestCase
     }
 
     /** @return array{int, array} */
-    private function questionFixture(): array
+    private function questionFixture(int $quizId = self::QUIZ_ID): array
     {
-        $questionMap = learndash_get_quiz_questions(self::QUIZ_ID);
+        $questionMap = learndash_get_quiz_questions($quizId);
         $this->assertIsArray($questionMap);
         $this->assertNotSame([], $questionMap);
 
@@ -216,5 +230,111 @@ final class SaveQuizResultsGuardTest extends IntegrationTestCase
 
         $this->assertFalse($response['success']);
         $this->assertSame('Unauthorized', $response['data']['message']);
+    }
+
+    public function test_unauthorized_student_is_denied_for_shared_step_quiz(): void
+    {
+        $userId = $this->student();
+        wp_set_current_user($userId);
+        [$questionId, $exercise] = $this->questionFixture(self::SHARED_QUIZ_ID);
+        $this->preparePost(
+            json_encode([$questionId => $this->answerFor($exercise)], JSON_THROW_ON_ERROR),
+            'integration_shared_deny_01',
+            self::SHARED_QUIZ_ID
+        );
+        $before = $this->resultCountFor($userId);
+
+        $response = $this->callSave();
+
+        $this->assertFalse($response['success']);
+        $this->assertSame('Quiz access denied', $response['data']['message']);
+        $this->assertSame($before, $this->resultCountFor($userId));
+    }
+
+    public function test_secondary_shared_step_course_enrollment_persists_results(): void
+    {
+        $userId = $this->student();
+        wp_set_current_user($userId);
+        $this->assertFalse(
+            sfwd_lms_has_access(self::SHARED_PRIMARY_COURSE_ID, $userId),
+            'Fixture student must not be enrolled in the primary course'
+        );
+
+        ld_update_course_access($userId, self::SHARED_SECONDARY_COURSE_ID);
+        $this->grantedCourseAccess[] = [
+            'user_id' => $userId,
+            'course_id' => self::SHARED_SECONDARY_COURSE_ID,
+        ];
+
+        // Confirm the legacy quiz-only call still fails against the primary course.
+        $this->assertFalse(sfwd_lms_has_access(self::SHARED_QUIZ_ID, $userId));
+        $this->assertTrue(sfwd_lms_has_access(self::SHARED_SECONDARY_COURSE_ID, $userId));
+
+        [$questionId, $exercise] = $this->questionFixture(self::SHARED_QUIZ_ID);
+        $submissionId = 'integration_shared_sec_001';
+        $this->preparePost(
+            json_encode([$questionId => $this->answerFor($exercise)], JSON_THROW_ON_ERROR),
+            $submissionId,
+            self::SHARED_QUIZ_ID
+        );
+        $before = $this->resultCountFor($userId);
+        $this->submissionLocks[] = 'astcc_submission_' . hash(
+            'sha256',
+            $userId . '|' . self::SHARED_QUIZ_ID . '|' . $submissionId
+        );
+
+        $response = $this->callSave();
+
+        $this->assertTrue($response['success']);
+        $this->assertFalse($response['data']['duplicate']);
+        $this->assertSame($before + 1, $this->resultCountFor($userId));
+
+        global $wpdb;
+        $this->createdResultIds[] = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT MAX(result_id) FROM {$wpdb->prefix}results WHERE user_id = %d AND exercise_id = %d",
+            $userId,
+            $exercise['exercise_id']
+        ));
+    }
+
+    public function test_free_form_secondary_course_enrollment_persists_results(): void
+    {
+        $userId = $this->student();
+        wp_set_current_user($userId);
+        $this->assertFalse(
+            learndash_lesson_progression_enabled(self::FREE_FORM_SECONDARY_COURSE_ID),
+            'Fixture secondary course should use free-form progression'
+        );
+
+        ld_update_course_access($userId, self::FREE_FORM_SECONDARY_COURSE_ID);
+        $this->grantedCourseAccess[] = [
+            'user_id' => $userId,
+            'course_id' => self::FREE_FORM_SECONDARY_COURSE_ID,
+        ];
+
+        [$questionId, $exercise] = $this->questionFixture(self::FREE_FORM_QUIZ_ID);
+        $submissionId = 'integration_freeform_0001';
+        $this->preparePost(
+            json_encode([$questionId => $this->answerFor($exercise)], JSON_THROW_ON_ERROR),
+            $submissionId,
+            self::FREE_FORM_QUIZ_ID
+        );
+        $before = $this->resultCountFor($userId);
+        $this->submissionLocks[] = 'astcc_submission_' . hash(
+            'sha256',
+            $userId . '|' . self::FREE_FORM_QUIZ_ID . '|' . $submissionId
+        );
+
+        $response = $this->callSave();
+
+        $this->assertTrue($response['success']);
+        $this->assertSame($before + 1, $this->resultCountFor($userId));
+
+        global $wpdb;
+        $this->createdResultIds[] = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT MAX(result_id) FROM {$wpdb->prefix}results WHERE user_id = %d AND exercise_id = %d",
+            $userId,
+            $exercise['exercise_id']
+        ));
     }
 }

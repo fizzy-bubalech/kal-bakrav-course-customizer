@@ -200,4 +200,72 @@ final class QuizHandlerTest extends TestCase
         $this->assertNull($handler->exercise_from_question_post(null));
         $this->assertSame([], $handler->exercises_from_question_id(null));
     }
+
+    public function test_user_can_submit_quiz_allows_secondary_shared_step_course(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $handler = $this->handler($databaseManager);
+        $quiz = (object) ['ID' => 1366, 'post_type' => 'sfwd-quiz'];
+
+        \Brain\Monkey\Functions\when('learndash_get_courses_for_step')->alias(
+            static fn (int $stepId, bool $flat = false): array =>
+                $stepId === 1366 && $flat ? [2988 => 'Primary', 1504 => 'Secondary'] : []
+        );
+        \Brain\Monkey\Functions\when('sfwd_lms_has_access')->alias(
+            static fn (int $postId, int $userId): bool => $postId === 1504 && $userId === 42
+        );
+        \Brain\Monkey\Functions\when('learndash_lesson_progression_enabled')->justReturn(true);
+        \Brain\Monkey\Functions\when('learndash_is_quiz_accessable')->alias(
+            static fn (int $userId, object $post, bool $returnIncomplete, int $courseId): int =>
+                ($userId === 42 && $post->ID === 1366 && $courseId === 1504) ? 1 : 0
+        );
+
+        $this->assertTrue($handler->user_can_submit_quiz(42, $quiz));
+        $this->assertFalse($handler->user_can_submit_quiz(99, $quiz));
+    }
+
+    public function test_user_can_submit_quiz_honors_free_form_vs_linear_progression(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $handler = $this->handler($databaseManager);
+        $quiz = (object) ['ID' => 3044, 'post_type' => 'sfwd-quiz'];
+
+        \Brain\Monkey\Functions\when('learndash_get_courses_for_step')->justReturn([
+            2979 => 'Free Course',
+            5000 => 'Linear Course',
+        ]);
+        \Brain\Monkey\Functions\when('sfwd_lms_has_access')->alias(
+            static fn (int $courseId, int $userId): bool =>
+                ($userId === 10 && $courseId === 2979) || ($userId === 20 && $courseId === 5000)
+        );
+        \Brain\Monkey\Functions\when('learndash_lesson_progression_enabled')->alias(
+            static fn (int $courseId): bool => $courseId === 5000
+        );
+        \Brain\Monkey\Functions\when('learndash_is_quiz_accessable')->justReturn(0);
+
+        // Free-form course allows submission even when learndash_is_quiz_accessable returns 0.
+        $this->assertTrue($handler->user_can_submit_quiz(10, $quiz));
+        // Linear course denies submission when learndash_is_quiz_accessable returns 0.
+        $this->assertFalse($handler->user_can_submit_quiz(20, $quiz));
+    }
+
+    public function test_user_can_submit_quiz_supports_standalone_quiz(): void
+    {
+        $databaseManager = Mockery::mock(ASTCC_Database_Manager::class);
+        $handler = $this->handler($databaseManager);
+        $quiz = (object) ['ID' => 777, 'post_type' => 'sfwd-quiz'];
+
+        \Brain\Monkey\Functions\when('learndash_get_courses_for_step')->justReturn([]);
+        \Brain\Monkey\Functions\when('learndash_get_course_id')->justReturn(0);
+        \Brain\Monkey\Functions\when('sfwd_lms_has_access')->alias(
+            static fn (int $postId, int $userId): bool => $postId === 777 && $userId === 5
+        );
+        \Brain\Monkey\Functions\when('learndash_is_quiz_accessable')->alias(
+            static fn (int $userId, object $post, bool $returnIncomplete, int $courseId): int =>
+                ($userId === 5 && $post->ID === 777 && $courseId === 0) ? 1 : 0
+        );
+
+        $this->assertTrue($handler->user_can_submit_quiz(5, $quiz));
+        $this->assertFalse($handler->user_can_submit_quiz(6, $quiz));
+    }
 }

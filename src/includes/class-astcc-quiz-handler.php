@@ -249,6 +249,95 @@ class ASTCC_Quiz_Handler
     }
 
     /**
+     * Check whether a user is authorized to submit results for a quiz.
+     *
+     * Supports LearnDash shared course steps by authorizing when the user has
+     * access through any course that owns the quiz, and mirrors LearnDash's
+     * progression gate by only enforcing learndash_is_quiz_accessable() when
+     * linear lesson progression is enabled for that course.
+     *
+     * @param int    $user_id WordPress user ID.
+     * @param object $quiz    Quiz post object with an ID property.
+     * @return bool
+     */
+    public function user_can_submit_quiz(int $user_id, object $quiz): bool
+    {
+        $quiz_id = isset($quiz->ID) ? (int) $quiz->ID : 0;
+        if (
+            $user_id < 1 ||
+            $quiz_id < 1 ||
+            !function_exists("sfwd_lms_has_access") ||
+            !function_exists("learndash_is_quiz_accessable")
+        ) {
+            return false;
+        }
+
+        $course_ids = $this->quiz_course_ids($quiz_id);
+        if ($course_ids === []) {
+            return (bool) sfwd_lms_has_access($quiz_id, $user_id) &&
+                (bool) learndash_is_quiz_accessable($user_id, $quiz, false, 0);
+        }
+
+        foreach ($course_ids as $course_id) {
+            if (!sfwd_lms_has_access($course_id, $user_id)) {
+                continue;
+            }
+
+            $progression_enabled = function_exists(
+                "learndash_lesson_progression_enabled"
+            )
+                ? (bool) learndash_lesson_progression_enabled($course_id)
+                : true;
+
+            if (
+                !$progression_enabled ||
+                (bool) learndash_is_quiz_accessable(
+                    $user_id,
+                    $quiz,
+                    false,
+                    $course_id
+                )
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Resolve all LearnDash course IDs associated with a quiz.
+     *
+     * @param int $quiz_id Quiz post ID.
+     * @return list<int> Unique positive course IDs.
+     */
+    private function quiz_course_ids(int $quiz_id): array
+    {
+        $course_ids = [];
+
+        if (function_exists("learndash_get_courses_for_step")) {
+            $courses = learndash_get_courses_for_step($quiz_id, true);
+            if (is_array($courses)) {
+                foreach (array_keys($courses) as $course_id) {
+                    $course_id = (int) $course_id;
+                    if ($course_id > 0) {
+                        $course_ids[$course_id] = $course_id;
+                    }
+                }
+            }
+        }
+
+        if ($course_ids === [] && function_exists("learndash_get_course_id")) {
+            $primary_course_id = (int) learndash_get_course_id($quiz_id);
+            if ($primary_course_id > 0) {
+                $course_ids[$primary_course_id] = $primary_course_id;
+            }
+        }
+
+        return array_values($course_ids);
+    }
+
+    /**
      * Get post by ID
      *
      * @param int $post_id

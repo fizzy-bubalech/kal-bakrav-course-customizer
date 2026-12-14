@@ -332,10 +332,7 @@ class Course_Customizer
             !preg_match('/^[A-Za-z0-9_-]{16,100}$/', $submission_id)) {
             wp_send_json_error(['message' => 'Invalid quiz or submission ID'], 400);
         }
-        if (!function_exists('sfwd_lms_has_access') ||
-            !sfwd_lms_has_access($quiz_id, $user_id) ||
-            !function_exists('learndash_is_quiz_accessable') ||
-            !learndash_is_quiz_accessable($user_id, $quiz)) {
+        if (!$this->quiz_handler->user_can_submit_quiz($user_id, $quiz)) {
             wp_send_json_error(['message' => 'Quiz access denied'], 403);
         }
 

@@ -23,7 +23,7 @@ function requestAction(request: Request): string | null {
   }
 }
 
-function waitForAjaxAction(page: Page, action: string): Promise<Response> {
+export function waitForAjaxAction(page: Page, action: string): Promise<Response> {
   return page.waitForResponse(
     (response) => requestAction(response.request()) === action,
     { timeout: 60_000 },
@@ -35,7 +35,7 @@ function waitForAjaxAction(page: Page, action: string): Promise<Response> {
  * replacing TIME inputs. Filling before this point can leave the submit button
  * disabled or let the TIME replacement overwrite values with 00.
  */
-async function waitForCourseCustomizer(page: Page): Promise<void> {
+export async function waitForCourseCustomizer(page: Page): Promise<void> {
   await page.waitForFunction(
     () => (window as unknown as {
       CourseCustomizer?: { initialized?: boolean };
@@ -77,7 +77,7 @@ export const test = base.extend<{ consoleErrors: string[] }>({
  * otherwise the next test can reset quiz state while LearnDash is still committing
  * `_sfwd-quizzes`, which makes a fresh run look like the retry cap was reached.
  */
-export async function completeQuiz(
+export async function fillQuizAnswers(
   page: Page,
   values: { count: string; time: string },
 ): Promise<void> {
@@ -120,6 +120,14 @@ export async function completeQuiz(
   }
 
   await expect(finish).toHaveCSS('pointer-events', 'auto', { timeout: 10_000 });
+}
+
+export async function completeQuiz(
+  page: Page,
+  values: { count: string; time: string },
+): Promise<void> {
+  await fillQuizAnswers(page, values);
+  const finish = page.locator('input.wpProQuiz_button[name="checkSingle"]').first();
 
   const nativeCheck = waitForAjaxAction(page, 'ld_adv_quiz_pro_ajax');
   const nativeCompletion = waitForAjaxAction(page, 'wp_pro_quiz_completed_quiz');
@@ -142,8 +150,8 @@ export async function completeQuiz(
   ).toMatchObject({ success: true });
 }
 
-export async function openQuiz(page: Page): Promise<void> {
-  const quizPath = process.env.E2E_QUIZ_PATH;
+export async function openQuiz(page: Page, overridePath?: string): Promise<void> {
+  const quizPath = overridePath ?? process.env.E2E_QUIZ_PATH;
   test.skip(!quizPath, 'E2E_QUIZ_PATH not set');
   await page.goto(quizPath as string);
   await expect(page.locator('.wpProQuiz_content')).toBeVisible();
