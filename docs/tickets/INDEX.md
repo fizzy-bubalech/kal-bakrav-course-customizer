@@ -10,7 +10,7 @@ Total: 55
 |---|---|---|---|---|---|
 | [ASTCC-BUG-001](bugs/ASTCC-BUG-001.md) | p0 | bug | backend | done | Fix namespaced WP_Error/Exception usage and undefined $wpdb |
 | [ASTCC-BUG-002](bugs/ASTCC-BUG-002.md) | p0 | bug | backend | done | Fix strval() fatals and expression function handling |
-| [ASTCC-BUG-022](bugs/ASTCC-BUG-022.md) | p0 | bug | backend | open | Allow shared-course and free-form quiz submissions in save_quiz_results |
+| [ASTCC-BUG-022](bugs/ASTCC-BUG-022.md) | p0 | bug | backend | done | Allow shared-course and free-form quiz submissions in save_quiz_results |
 | [ASTCC-BUG-003](bugs/ASTCC-BUG-003.md) | p1 | bug | backend | done | Fix exercise update error handling, signatures, and insert formats |
 | [ASTCC-BUG-004](bugs/ASTCC-BUG-004.md) | p1 | bug | db | done | Fix database schema and migration correctness |
 | [ASTCC-BUG-005](bugs/ASTCC-BUG-005.md) | p1 | bug | frontend | done | Fix is_time data selection and time chart/table formatting |

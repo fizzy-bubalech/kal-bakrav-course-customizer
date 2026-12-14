@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-BUG-022"
 title: "Allow shared-course and free-form quiz submissions in save_quiz_results"
-status: "open"
+status: "done"
 priority: "p0"
 type: "bug"
 area: "backend"
@@ -84,3 +84,15 @@ actually contains `$quiz_id` rather than trusting arbitrary client input.
 - Investigated codebase and reproduced the exact HTTP 403 failure on staging for a
   secondary-course enrollment on shared-step quiz `1366`.
 - Logged for `v0.4.1-rc2` release candidate.
+- Added `ASTCC_Quiz_Handler::user_can_submit_quiz()` and `quiz_course_ids()` in
+  `src/includes/class-astcc-quiz-handler.php` and wired `save_quiz_results()` in
+  `src/course-customizer-php8.1.php:335-337` to authorize across all courses returned by
+  `learndash_get_courses_for_step($quiz_id, true)` (with primary-course and standalone
+  fallbacks), gating `learndash_is_quiz_accessable($user_id, $quiz, false, $course_id)` on
+  `learndash_lesson_progression_enabled($course_id)`.
+- Added unit tests in `tests/unit/QuizHandlerTest.php` and real WordPress/LearnDash
+  integration tests in `tests/integration/SaveQuizResultsGuardTest.php` covering
+  secondary shared-step courses, unrelated-course denial, and free-form progression.
+- Verification: PHPUnit 151/151 (398 assertions), PHPStan clean, PHPCS clean, ddev PHP 8.3.37
+  integration 69/69 (460 assertions). Dedicated Playwright E2E regression coverage is tracked
+  in `ASTCC-TOOL-014`.
