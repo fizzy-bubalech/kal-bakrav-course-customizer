@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-TOOL-014"
 title: "Add Playwright E2E regression tests for shared-course and resilient quiz submission"
-status: "open"
+status: "done"
 priority: "p1"
 type: "chore"
 area: "ci"
@@ -63,3 +63,20 @@ Targeted for `v0.4.1-rc2`. Depends on `ASTCC-BUG-022`, `ASTCC-BUG-023`, and
 
 - Created regression-test ticket alongside `ASTCC-BUG-022`, `ASTCC-BUG-023`, and
   `ASTCC-BUG-024` for `v0.4.1-rc2`.
+- Added safety-guarded helpers `setCourseAccess()` and `quizStepPath()` in
+  `playwright/helpers/db.ts` and exported `fillQuizAnswers()` / `waitForAjaxAction()` plus
+  `openQuiz(page, overridePath?)` in `playwright/helpers/quiz.ts`.
+- Added four Playwright E2E regression tests in `playwright/tests/student/quiz.spec.ts`:
+  - `secondary shared-step course student submits quiz and persists results` (`quiz=1366`
+    via secondary course `1504`, verifying COUNT/TIME/TEXT DB writes and cleaning up
+    enrollment in `finally`),
+  - `failed save_quiz_results blocks LearnDash finish and succeeds on retry` (HTTP 500 on
+    first attempt leaves LearnDash unsubmitted and finish retryable; retry reuses
+    `submission_id`, persists once, and completes LearnDash),
+  - `failed property request keeps finish button disabled with visible error`,
+  - `ordinary quiz re-enables native finish button with no error banner`.
+- Verification:
+  - Playwright student quiz suite (`student-desktop` + `student-mobile`): 20/20 passed.
+  - `just test`: PHPUnit 151/151 (398 assertions), Node 43/43, Python 51/51, PHPStan
+    clean, PHPCS clean, fuzz 50k/200k clean, roadmap valid.
+  - `just test-integration` (ddev PHP 8.3.37): 69/69 (460 assertions).

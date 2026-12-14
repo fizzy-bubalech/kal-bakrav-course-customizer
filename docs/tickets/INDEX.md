@@ -80,6 +80,6 @@ Total: 55
 | [ASTCC-TOOL-010](tooling/ASTCC-TOOL-010.md) | p1 | chore | ci | done | Guard release tag against plugin version |
 | [ASTCC-TOOL-011](tooling/ASTCC-TOOL-011.md) | p1 | chore | ci | done | Publish v0.4.0 through GitHub |
 | [ASTCC-TOOL-013](tooling/ASTCC-TOOL-013.md) | p1 | chore | ci | in-progress | Add a safe local release and release-candidate graduation script |
-| [ASTCC-TOOL-014](tooling/ASTCC-TOOL-014.md) | p1 | chore | ci | open | Add Playwright E2E regression tests for shared-course and resilient quiz submission |
+| [ASTCC-TOOL-014](tooling/ASTCC-TOOL-014.md) | p1 | chore | ci | done | Add Playwright E2E regression tests for shared-course and resilient quiz submission |
 | [ASTCC-TOOL-003](tooling/ASTCC-TOOL-003.md) | p2 | chore | docs | open | Clean up docs, justfile, and pinned CDN dependencies |
 | [ASTCC-TOOL-012](tooling/ASTCC-TOOL-012.md) | p2 | chore | ci | open | Upgrade GitHub Actions Node runtime |

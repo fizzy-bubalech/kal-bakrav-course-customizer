@@ -1,5 +1,14 @@
-import { completeQuiz, expect, openQuiz, requireAuth, test } from '../../helpers/quiz';
-import { countResults, debugLogSince, debugLogSize, latestResult, purgeResults, resetQuizAttempts } from '../../helpers/db';
+import { completeQuiz, expect, fillQuizAnswers, openQuiz, requireAuth, test, waitForAjaxAction } from '../../helpers/quiz';
+import {
+  countResults,
+  debugLogSince,
+  debugLogSize,
+  latestResult,
+  purgeResults,
+  quizStepPath,
+  resetQuizAttempts,
+  setCourseAccess,
+} from '../../helpers/db';
 
 /**
  * Intended behaviour (maintainer, 2026-12-09):
@@ -344,5 +353,217 @@ test.describe('student quiz flow', () => {
     for (const marker of piiMarkers) {
       expect(appended, `debug.log gained PII matching ${marker}`).not.toMatch(marker);
     }
+  });
+
+  /**
+   * ASTCC-BUG-022 / ASTCC-TOOL-014: a student enrolled only in a secondary
+   * shared-step course must persist all מבדק results instead of getting 403.
+   */
+  test('secondary shared-step course student submits quiz and persists results', async ({ page }) => {
+    const user = process.env.E2E_STUDENT_USER;
+    test.skip(!user, 'E2E_STUDENT_USER not set');
+
+    const sharedQuizId = 1366;
+    const secondaryCourseId = 1504;
+    const countExerciseId = 7;
+    const timeExerciseId = 4;
+    const textExerciseId = 18;
+
+    const beforeCount = countResults(user as string, countExerciseId);
+    const beforeTime = countResults(user as string, timeExerciseId);
+    const beforeText = countResults(user as string, textExerciseId);
+
+    setCourseAccess(user as string, secondaryCourseId, true);
+    try {
+      const sharedQuizPath = quizStepPath(sharedQuizId, secondaryCourseId);
+      await openQuiz(page, sharedQuizPath);
+      await completeQuiz(page, {
+        count: process.env.E2E_COUNT_ANSWER ?? '20',
+        time: process.env.E2E_TIME_ANSWER ?? '7:30',
+      });
+
+      await expect
+        .poll(() => countResults(user as string, countExerciseId), { timeout: 30_000 })
+        .toBe(beforeCount + 1);
+      await expect
+        .poll(() => countResults(user as string, timeExerciseId), { timeout: 30_000 })
+        .toBe(beforeTime + 1);
+      await expect
+        .poll(() => countResults(user as string, textExerciseId), { timeout: 30_000 })
+        .toBe(beforeText + 1);
+
+      expect(Number(latestResult(user as string, countExerciseId)?.result)).toBe(expectedCountResult());
+      expect(Number(latestResult(user as string, timeExerciseId)?.result)).toBe(expectedTimeSeconds());
+      expect((latestResult(user as string, textExerciseId)?.result ?? '').length).toBeGreaterThan(0);
+    } finally {
+      setCourseAccess(user as string, secondaryCourseId, false);
+    }
+  });
+
+  /**
+   * ASTCC-BUG-023 / ASTCC-TOOL-014: a transient save_quiz_results failure must
+   * not let LearnDash finish or burn the single attempt, and retrying must reuse
+   * the same submission_id and persist once.
+   */
+  test('failed save_quiz_results blocks LearnDash finish and succeeds on retry', async ({ page }) => {
+    const exerciseId = process.env.E2E_COUNT_EXERCISE_ID;
+    const user = process.env.E2E_STUDENT_USER;
+    test.skip(!exerciseId || !user, 'E2E_COUNT_EXERCISE_ID / E2E_STUDENT_USER not set');
+
+    const before = countResults(user as string, exerciseId as string);
+    const submissionIds: string[] = [];
+    const nativeActions: string[] = [];
+    let saveAttempts = 0;
+
+    page.on('request', (request) => {
+      if (request.method() !== 'POST' || !request.url().includes('admin-ajax.php')) {
+        return;
+      }
+      const params = new URLSearchParams(request.postData() ?? '');
+      const action = params.get('action');
+      if (action === 'ld_adv_quiz_pro_ajax' || action === 'wp_pro_quiz_completed_quiz') {
+        nativeActions.push(action);
+      }
+    });
+
+    await page.route('**/wp-admin/admin-ajax.php*', async (route) => {
+      const postData = route.request().postData() ?? '';
+      const params = new URLSearchParams(postData);
+      if (params.get('action') !== 'save_quiz_results') {
+        await route.continue();
+        return;
+      }
+
+      saveAttempts += 1;
+      const submissionId = params.get('submission_id');
+      if (submissionId) {
+        submissionIds.push(submissionId);
+      }
+
+      if (saveAttempts === 1) {
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ success: false, data: { message: 'Simulated save failure' } }),
+        });
+        return;
+      }
+
+      await route.continue();
+    });
+
+    await openQuiz(page);
+    await fillQuizAnswers(page, {
+      count: process.env.E2E_COUNT_ANSWER ?? '20',
+      time: process.env.E2E_TIME_ANSWER ?? '7:30',
+    });
+
+    const finish = page.locator('input.wpProQuiz_button[name="checkSingle"]').first();
+    const firstSave = waitForAjaxAction(page, 'save_quiz_results');
+    await finish.click({ timeout: 20_000 });
+
+    const firstResponse = await firstSave;
+    expect(firstResponse.status()).toBe(500);
+    await expect(page.locator('#courseCustomizerError')).toBeVisible();
+    await expect(finish).toBeVisible();
+    await expect(finish).toBeEnabled();
+
+    await page.waitForTimeout(1000);
+    expect(nativeActions, 'LearnDash must not complete the quiz when custom save fails').toEqual([]);
+    expect(countResults(user as string, exerciseId as string)).toBe(before);
+
+    const retrySave = waitForAjaxAction(page, 'save_quiz_results');
+    const nativeCheck = waitForAjaxAction(page, 'ld_adv_quiz_pro_ajax');
+    const nativeCompletion = waitForAjaxAction(page, 'wp_pro_quiz_completed_quiz');
+    await finish.click({ timeout: 20_000 });
+
+    const [retryResponse, nativeCheckResponse, nativeCompletionResponse] = await Promise.all([
+      retrySave,
+      nativeCheck,
+      nativeCompletion,
+    ]);
+
+    expect(retryResponse.ok()).toBe(true);
+    expect(await retryResponse.json()).toMatchObject({ success: true });
+    expect(nativeCheckResponse.ok()).toBe(true);
+    expect(nativeCompletionResponse.ok()).toBe(true);
+    await expect(page.locator('#courseCustomizerError')).toHaveCount(0);
+
+    expect(submissionIds.length).toBe(2);
+    expect(submissionIds[0]).toBe(submissionIds[1]);
+
+    await expect
+      .poll(() => countResults(user as string, exerciseId as string), { timeout: 30_000 })
+      .toBe(before + 1);
+  });
+
+  /**
+   * ASTCC-BUG-024 / ASTCC-TOOL-014: failed initialization keeps finish disabled
+   * with a visible error so students cannot submit untracked.
+   */
+  test('failed property request keeps finish button disabled with visible error', async ({ page }) => {
+    const quizPath = process.env.E2E_QUIZ_PATH;
+    test.skip(!quizPath, 'E2E_QUIZ_PATH not set');
+
+    await page.route('**/wp-admin/admin-ajax.php*', async (route) => {
+      const postData = route.request().postData() ?? '';
+      const action = new URLSearchParams(postData).get('action');
+      if (action !== 'get_questions_exercise_properties') {
+        await route.continue();
+        return;
+      }
+
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: false, data: { message: 'Simulated init failure' } }),
+      });
+    });
+
+    await page.goto(quizPath as string);
+    await expect(page.locator('.wpProQuiz_content')).toBeVisible();
+    await expect(page.locator('#courseCustomizerError')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('input.wpProQuiz_button[name="checkSingle"]').first()).toBeDisabled();
+  });
+
+  /**
+   * ASTCC-BUG-021 / ASTCC-BUG-024 / ASTCC-TOOL-014: an ordinary quiz with no
+   * tracked questions re-enables the native button without showing an error.
+   */
+  test('ordinary quiz re-enables native finish button with no error banner', async ({ page }) => {
+    const quizPath = process.env.E2E_QUIZ_PATH;
+    test.skip(!quizPath, 'E2E_QUIZ_PATH not set');
+
+    const propertiesResponse = waitForAjaxAction(page, 'get_questions_exercise_properties');
+    await page.route('**/wp-admin/admin-ajax.php*', async (route) => {
+      const postData = route.request().postData() ?? '';
+      const action = new URLSearchParams(postData).get('action');
+      if (action !== 'get_questions_exercise_properties') {
+        await route.continue();
+        return;
+      }
+
+      const response = await route.fetch();
+      const body = await response.json();
+      if (body?.success && body.data && typeof body.data === 'object') {
+        for (const key of Object.keys(body.data)) {
+          body.data[key] = {
+            is_time: 0,
+            min: null,
+            max: null,
+            exercise_type: null,
+          };
+        }
+      }
+      await route.fulfill({ response, json: body });
+    });
+
+    await page.goto(quizPath as string);
+    await expect(page.locator('.wpProQuiz_content')).toBeVisible();
+    await propertiesResponse;
+
+    await expect(page.locator('input.wpProQuiz_button[name="checkSingle"]').first()).toBeEnabled({ timeout: 20_000 });
+    await expect(page.locator('#courseCustomizerError')).toHaveCount(0);
+    await expect(page.locator('#confirmCheckbox')).toHaveCount(0);
   });
 });
