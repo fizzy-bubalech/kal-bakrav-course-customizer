@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-BUG-023"
 title: "Prevent LearnDash quiz completion before custom results save succeeds"
-status: "open"
+status: "done"
 priority: "p1"
 type: "bug"
 area: "frontend"
@@ -70,3 +70,13 @@ network and navigation races should never silently burn a student's only attempt
 
 - Identified during root-cause audit of missing production מבדק results (`v0.4.1-rc1`).
 - Logged for `v0.4.1-rc2` release candidate.
+- Updated `src/js/answer-checker-and-save.js` to register `handleButtonClick` in the
+  document capture phase, resolve `.closest(".wpProQuiz_button")`, trim finish-button
+  labels via `isFinishQuizButton()`, prevent LearnDash's native handler until
+  `submitAllAnswers()` resolves successfully, and forward the click once via
+  `forwardFinishButtonClick()` without triggering a duplicate save.
+- Added `credentials: "same-origin"` (and `keepalive: true` under the 60 KB body guard) to
+  `submitAllAnswers()`, cleared stale error banners on retry, and re-enabled the finish
+  button on failure so retries reuse the same `submission_id` without burning the attempt.
+- Added Node coverage in `tests/node/answer-checker-and-save.test.js` (`npm run test:js`
+  42/42 pass). Dedicated Playwright E2E regression coverage is tracked in `ASTCC-TOOL-014`.

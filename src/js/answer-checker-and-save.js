@@ -6,6 +6,7 @@ window.CourseCustomizer = {
   questionsExerciseProperties: {},
   submissionId: null,
   submissionInProgress: false,
+  forwardingFinishClick: false,
   initialized: false,
 };
 
@@ -135,6 +136,7 @@ async function loadQuestionExerciseProperties() {
 
     const response = await fetch(myAjax.ajaxurl, {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
@@ -630,26 +632,45 @@ function getSubmissionId() {
   return CourseCustomizer.submissionId;
 }
 
+function clearInitializationError() {
+  try {
+    const existing = document.getElementById("courseCustomizerError");
+    if (existing) {
+      existing.remove();
+    }
+  } catch (error) {
+    console.error("Error clearing initialization error:", error);
+  }
+}
+
 // Submit all answers
 async function submitAllAnswers() {
   if (CourseCustomizer.submissionInProgress) return false;
   if (!areAllTrackedQuestionsRight()) return false;
   CourseCustomizer.submissionInProgress = true;
+  clearInitializationError();
 
   try {
-    const response = await fetch(myAjax.ajaxurl, {
+    const bodyParams = new URLSearchParams({
+      action: "save_quiz_results",
+      quizData: JSON.stringify(CourseCustomizer.validAnswers),
+      quiz_id: getQuizId(),
+      submission_id: getSubmissionId(),
+      nonce: myAjax.nonce,
+    });
+    const fetchOptions = {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({
-        action: "save_quiz_results",
-        quizData: JSON.stringify(CourseCustomizer.validAnswers),
-        quiz_id: getQuizId(),
-        submission_id: getSubmissionId(),
-        nonce: myAjax.nonce,
-      }),
-    });
+      body: bodyParams,
+    };
+    if (bodyParams.toString().length < 60000) {
+      fetchOptions.keepalive = true;
+    }
+
+    const response = await fetch(myAjax.ajaxurl, fetchOptions);
 
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
@@ -681,20 +702,90 @@ async function submitAllAnswers() {
   }
 }
 
-// Handle button clicks
+function findQuizButton(target) {
+  if (!target) return null;
+  if (typeof target.closest === "function") {
+    return target.closest(".wpProQuiz_button");
+  }
+  return target.classList?.contains?.("wpProQuiz_button") ? target : null;
+}
+
+function isFinishQuizButton(button) {
+  if (!button) return false;
+  const buttonText = String(button.value || button.textContent || "").trim();
+  if (
+    ["Finish Quiz", "סיים מבדק", "סיים מבחן", "סיום מבדק", "סיום מבחן"].includes(
+      buttonText,
+    )
+  ) {
+    return true;
+  }
+  if (button.name === "checkSingle") {
+    return (
+      !buttonText.toLowerCase().includes("summary") &&
+      !buttonText.includes("סיכום")
+    );
+  }
+  return false;
+}
+
+function forwardFinishButtonClick(button) {
+  if (!button || typeof button.click !== "function") return;
+  button.disabled = false;
+  CourseCustomizer.forwardingFinishClick = true;
+  try {
+    button.click();
+  } finally {
+    CourseCustomizer.forwardingFinishClick = false;
+  }
+}
+
+// Handle button clicks in the capture phase so custom saving finishes before
+// LearnDash's native handler locks the quiz and consumes the attempt.
 function handleButtonClick(e) {
   try {
-    if (!e.target.classList.contains("wpProQuiz_button")) return;
+    const button = findQuizButton(e.target);
+    if (!button) return;
 
-    const buttonText = e.target.value || e.target.textContent.trim();
-    const isFinishButton = ["Finish Quiz", "סיים מבדק", "סיים מבחן"].includes(buttonText);
-    const isBackButton = buttonText === "back" || e.target.name === "back";
-
-    if (isFinishButton) {
-      submitAllAnswers().catch(() => {});
-    } else {
+    if (!isFinishQuizButton(button)) {
       CourseCustomizer.currentAnswers = {};
+      return;
     }
+
+    if (CourseCustomizer.forwardingFinishClick) {
+      CourseCustomizer.forwardingFinishClick = false;
+      return;
+    }
+
+    if (typeof e.preventDefault === "function") {
+      e.preventDefault();
+    }
+    if (typeof e.stopPropagation === "function") {
+      e.stopPropagation();
+    }
+    if (typeof e.stopImmediatePropagation === "function") {
+      e.stopImmediatePropagation();
+    }
+
+    if (
+      CourseCustomizer.submissionInProgress ||
+      !areAllTrackedQuestionsRight()
+    ) {
+      return;
+    }
+
+    button.disabled = true;
+    submitAllAnswers()
+      .then((saved) => {
+        if (saved) {
+          forwardFinishButtonClick(button);
+        } else {
+          button.disabled = !areAllTrackedQuestionsRight();
+        }
+      })
+      .catch(() => {
+        button.disabled = !areAllTrackedQuestionsRight();
+      });
   } catch (error) {
     console.error("Error handling button click:", error);
   }
@@ -752,8 +843,8 @@ async function init() {
     //Add the submit checkbox
     add_checkbox();
 
-    // Add click handler
-    document.addEventListener("click", handleButtonClick);
+    // Add click handler in capture phase so custom save completes before LearnDash finishes
+    document.addEventListener("click", handleButtonClick, true);
 
     // Mark as initialized
     CourseCustomizer.initialized = true;

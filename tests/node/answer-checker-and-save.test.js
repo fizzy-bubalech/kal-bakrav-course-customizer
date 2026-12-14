@@ -440,3 +440,125 @@ test("a concurrent second submit is ignored while one is in progress", async () 
   });
   assert.equal(await firstAttempt, true);
 });
+
+test("finish click blocks LearnDash on save failure and forwards once on retry success", async () => {
+  const requests = [];
+  const fetchOptionsList = [];
+  let attempt = 0;
+  let nativeClicks = 0;
+
+  const { context, quizContent } = submissionHarness(async (url, options) => {
+    attempt += 1;
+    fetchOptionsList.push(options);
+    requests.push(new URLSearchParams(options.body));
+    if (attempt === 1) {
+      return { ok: false, status: 500 };
+    }
+    return {
+      ok: true,
+      json: async () => ({ success: true, data: { redirect_url: null } }),
+    };
+  });
+
+  const button = {
+    name: "checkSingle",
+    value: "  סיים מבדק  ",
+    disabled: false,
+    classList: { contains: (cls) => cls === "wpProQuiz_button" },
+    closest(selector) {
+      return selector === ".wpProQuiz_button" ? this : null;
+    },
+    click() {
+      let stopped = false;
+      const forwardedEvent = {
+        target: this,
+        preventDefault() {},
+        stopPropagation() {
+          stopped = true;
+        },
+        stopImmediatePropagation() {
+          stopped = true;
+        },
+      };
+      context.handleButtonClick(forwardedEvent);
+      if (!stopped) {
+        nativeClicks += 1;
+      }
+    },
+  };
+
+  // First click: save fails -> event stopped, native handler NOT called, button re-enabled.
+  let firstStopped = false;
+  let firstPrevented = false;
+  context.handleButtonClick({
+    target: {
+      closest: (selector) => (selector === ".wpProQuiz_button" ? button : null),
+    },
+    preventDefault() {
+      firstPrevented = true;
+    },
+    stopPropagation() {
+      firstStopped = true;
+    },
+    stopImmediatePropagation() {
+      firstStopped = true;
+    },
+  });
+
+  assert.equal(firstPrevented, true);
+  assert.equal(firstStopped, true);
+  assert.equal(button.disabled, true);
+
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(requests.length, 1);
+  assert.equal(fetchOptionsList[0].credentials, "same-origin");
+  assert.equal(fetchOptionsList[0].keepalive, true);
+  assert.equal(nativeClicks, 0);
+  assert.equal(button.disabled, false);
+  assert.equal(quizContent.children[0]?.id, "courseCustomizerError");
+
+  // Retry click: save succeeds -> same submission_id reused, native click runs once, no duplicate POST.
+  context.handleButtonClick({
+    target: button,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {},
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(requests.length, 2);
+  assert.equal(
+    requests[0].get("submission_id"),
+    requests[1].get("submission_id"),
+  );
+  assert.equal(nativeClicks, 1);
+  assert.equal(context.CourseCustomizer.forwardingFinishClick, false);
+  assert.equal(context.CourseCustomizer.submissionId, null);
+});
+
+test("isFinishQuizButton trims labels, allows checkSingle, and skips quiz summary buttons", () => {
+  const { context } = loadAnswerChecker();
+
+  assert.equal(
+    context.isFinishQuizButton({ name: "checkSingle", value: "  סיים מבדק " }),
+    true,
+  );
+  assert.equal(
+    context.isFinishQuizButton({ name: "next", value: "Finish Quiz" }),
+    true,
+  );
+  assert.equal(
+    context.isFinishQuizButton({ name: "checkSingle", value: "Quiz Summary" }),
+    false,
+  );
+  assert.equal(
+    context.isFinishQuizButton({ name: "checkSingle", value: "סיכום מבדק" }),
+    false,
+  );
+  assert.equal(
+    context.isFinishQuizButton({ name: "next", value: "Next" }),
+    false,
+  );
+});
