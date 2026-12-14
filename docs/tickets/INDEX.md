@@ -22,7 +22,7 @@ Total: 55
 | [ASTCC-BUG-016](bugs/ASTCC-BUG-016.md) | p1 | bug | backend | done | Preserve intended attempts in report exports |
 | [ASTCC-BUG-017](bugs/ASTCC-BUG-017.md) | p1 | bug | frontend | done | Support mixed tracked and ordinary quiz questions |
 | [ASTCC-BUG-023](bugs/ASTCC-BUG-023.md) | p1 | bug | frontend | done | Prevent LearnDash quiz completion before custom results save succeeds |
-| [ASTCC-BUG-024](bugs/ASTCC-BUG-024.md) | p1 | bug | frontend | open | Fail closed on quiz initialization until tracked properties load |
+| [ASTCC-BUG-024](bugs/ASTCC-BUG-024.md) | p1 | bug | frontend | done | Fail closed on quiz initialization until tracked properties load |
 | [ASTCC-BUG-010](bugs/ASTCC-BUG-010.md) | p2 | bug | backend | open | Fix shortcode names, attribute parsing, and JS-safe output |
 | [ASTCC-BUG-011](bugs/ASTCC-BUG-011.md) | p2 | bug | frontend | done | Fix admin inline edit state and activation notice |
 | [ASTCC-BUG-012](bugs/ASTCC-BUG-012.md) | p2 | bug | frontend | done | Fix reports page DualListbox initialization order |

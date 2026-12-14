@@ -35,8 +35,8 @@ function validateDependencies() {
   return true;
 }
 
-// Disable all quiz navigation buttons
-function disableAllQuizNavigationButtons() {
+// Set disabled state for all quiz navigation buttons
+function setQuizNavigationButtonsDisabled(disabled) {
   try {
     const buttons = {
       back: document.querySelectorAll('.wpProQuiz_button[name="back"]'),
@@ -48,13 +48,23 @@ function disableAllQuizNavigationButtons() {
 
     Object.values(buttons).forEach((buttonGroup) => {
       buttonGroup.forEach((button) => {
-        button.disabled = true;
+        button.disabled = disabled;
       });
     });
   } catch (error) {
-    console.error("Error disabling quiz buttons:", error);
+    console.error("Error updating quiz buttons:", error);
     throw error;
   }
+}
+
+// Disable all quiz navigation buttons
+function disableAllQuizNavigationButtons() {
+  setQuizNavigationButtonsDisabled(true);
+}
+
+// Re-enable all quiz navigation buttons (used for ordinary untracked quizzes)
+function enableAllQuizNavigationButtons() {
+  setQuizNavigationButtonsDisabled(false);
 }
 function add_procced_button_tooltip(procced_button){
     const wrapper = document.createElement('span');
@@ -187,6 +197,22 @@ function hasTrackedQuestions(questionProperties) {
   return getTrackedQuestionIds(questionProperties).length > 0;
 }
 
+function reconcileExistingAnswer(questionItem, questionId) {
+  const existingAnswer = getAnswerFromQuestionItem(questionItem);
+  if (
+    existingAnswer === null ||
+    existingAnswer === undefined ||
+    (typeof existingAnswer === "string" && existingAnswer.trim() === "") ||
+    (Array.isArray(existingAnswer) && existingAnswer.length === 0)
+  ) {
+    return;
+  }
+
+  CourseCustomizer.currentAnswers[questionId] = existingAnswer;
+  const validationResult = validateAndStoreAnswer(questionId);
+  CourseCustomizer.questionsAreRight[questionId] = validationResult === true;
+}
+
 // Attach event listeners to questions
 function attachQuestionListeners() {
   const questionItems = document.querySelectorAll(".wpProQuiz_listItem");
@@ -238,6 +264,7 @@ function attachQuestionListeners() {
               handleQuestionKeyStroke(e, questionItem, questionId),
             );
           });
+          reconcileExistingAnswer(questionItem, questionId);
           return;
         }
       }
@@ -261,11 +288,17 @@ function attachQuestionListeners() {
         inputElement.addEventListener("input", (e) =>
           handleQuestionKeyStroke(e, questionItem, questionId),
         );
+        reconcileExistingAnswer(questionItem, questionId);
       }
     } catch (error) {
       console.error("Error attaching listener to question:", error);
     }
   });
+
+  const button = document.querySelector(
+    '.wpProQuiz_QuestionButton:not([style*="display: none"])',
+  );
+  toggleProceedButtonVisibility(button, areAllTrackedQuestionsRight());
 
   return true;
 }
@@ -325,6 +358,16 @@ function setupTimeInputs(questionItem, originalInput, questionId) {
 
   // Insert the new UI right after the original input.
   originalInput.parentNode.insertBefore(container, originalInput.nextSibling);
+
+  // Keep the visible minute/second boxes aligned with any value typed before
+  // initialization finished, or clear unparseable pre-init text.
+  const preExistingSeconds = parseTimeAnswerToSeconds(originalInput.value);
+  if (preExistingSeconds !== null) {
+    minutesField.input.value = String(Math.floor(preExistingSeconds / 60));
+    secondsField.input.value = String(preExistingSeconds % 60);
+  } else if (originalInput.value) {
+    originalInput.value = "";
+  }
 
   // Tell showAnswerPopup to anchor against the visible container instead of
   // the hidden original input (whose bounding rect would be at 0,0).
@@ -820,6 +863,10 @@ async function init() {
     // Validate dependencies first
     validateDependencies();
 
+    // Fail closed while loading question properties so an autostart quiz
+    // cannot be submitted natively before tracking state is known.
+    disableAllQuizNavigationButtons();
+
     // Load all required data concurrently
     const [questionProperties] = await Promise.all([
       loadQuestionExerciseProperties(),
@@ -830,13 +877,13 @@ async function init() {
     //console.log("Question exercies properties", CourseCustomizer.questionsExerciseProperties);
 
     if (!hasTrackedQuestions(questionProperties)) {
-      // An ordinary quiz has no tracked questions by design. Leave native
-      // LearnDash behaviour intact and do not show an error for it.
+      // An ordinary quiz has no tracked questions by design. Restore native
+      // LearnDash behaviour and do not show an error for it.
+      enableAllQuizNavigationButtons();
       console.info("No tracked quiz questions found; custom handling disabled.");
       return;
     }
-    // Disable navigation buttons only after tracking is known to be available.
-    disableAllQuizNavigationButtons();
+
     // Attach listeners only after data is loaded
     attachQuestionListeners();
 
@@ -852,7 +899,9 @@ async function init() {
     console.info("Quiz initialization completed successfully");
   } catch (error) {
     console.error("Failed to initialize quiz:", error);
-    showInitializationError("Custom answer tracking failed to initialize.");
+    showInitializationError(
+      "אירעה שגיאה בטעינת המבדק. יש לרענן את העמוד לפני השליחה. (Custom answer tracking failed to initialize.)",
+    );
     throw error;
   }
 }

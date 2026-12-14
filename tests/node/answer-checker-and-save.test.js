@@ -235,7 +235,65 @@ test("missing tracked properties never enable submission or keep stale data", ()
   assert.equal(context.areAllTrackedQuestionsRight(), false);
 });
 
-test("ordinary quiz disables custom handling without an error", async () => {
+test("ordinary quiz disables during load then re-enables without an error", async () => {
+  const quizContent = createElement("div");
+  quizContent.getAttribute = (name) =>
+    name === "data-quiz-meta"
+      ? JSON.stringify({ quiz_post_id: 99 })
+      : null;
+
+  const buttons = {
+    back: { disabled: false },
+    next: { disabled: false },
+    checkSingle: { disabled: false },
+  };
+  let releaseFetch;
+
+  const { context } = loadAnswerChecker({
+    document: {
+      querySelector(selector) {
+        return selector === ".wpProQuiz_content" ? quizContent : null;
+      },
+      querySelectorAll(selector) {
+        if (selector.includes('name="back"')) return [buttons.back];
+        if (selector.includes('name="next"')) return [buttons.next];
+        if (selector.includes('name="checkSingle"')) {
+          return [buttons.checkSingle];
+        }
+        return [];
+      },
+    },
+    fetch: () =>
+      new Promise((resolve) => {
+        releaseFetch = resolve;
+      }),
+  });
+  context.myAjax = { ajaxurl: "/ajax", nonce: "nonce" };
+
+  const initPromise = context.init();
+
+  // Fail closed while property request is still in flight.
+  assert.equal(buttons.back.disabled, true);
+  assert.equal(buttons.next.disabled, true);
+  assert.equal(buttons.checkSingle.disabled, true);
+
+  releaseFetch({
+    ok: true,
+    json: async () => ({
+      success: true,
+      data: { 10: { exercise_type: null, min: null, max: null } },
+    }),
+  });
+  await initPromise;
+
+  assert.equal(context.CourseCustomizer.initialized, false);
+  assert.equal(buttons.back.disabled, false);
+  assert.equal(buttons.next.disabled, false);
+  assert.equal(buttons.checkSingle.disabled, false);
+  assert.equal(quizContent.children.length, 0);
+});
+
+test("failed property request keeps buttons disabled and shows a custom tracking error", async () => {
   const quizContent = createElement("div");
   quizContent.getAttribute = (name) =>
     name === "data-quiz-meta"
@@ -262,38 +320,6 @@ test("ordinary quiz disables custom handling without an error", async () => {
         return [];
       },
     },
-    fetch: async () => ({
-      ok: true,
-      json: async () => ({
-        success: true,
-        data: { 10: { exercise_type: null, min: null, max: null } },
-      }),
-    }),
-  });
-  context.myAjax = { ajaxurl: "/ajax", nonce: "nonce" };
-
-  await context.init();
-
-  assert.equal(context.CourseCustomizer.initialized, false);
-  assert.equal(buttons.back.disabled, false);
-  assert.equal(buttons.next.disabled, false);
-  assert.equal(buttons.checkSingle.disabled, false);
-  assert.equal(quizContent.children.length, 0);
-});
-
-test("failed property request shows a custom tracking error", async () => {
-  const quizContent = createElement("div");
-  quizContent.getAttribute = (name) =>
-    name === "data-quiz-meta"
-      ? JSON.stringify({ quiz_post_id: 99 })
-      : null;
-
-  const { context } = loadAnswerChecker({
-    document: {
-      querySelector(selector) {
-        return selector === ".wpProQuiz_content" ? quizContent : null;
-      },
-    },
     fetch: async () => {
       throw new Error("network down");
     },
@@ -303,11 +329,65 @@ test("failed property request shows a custom tracking error", async () => {
   await assert.rejects(() => context.init());
 
   assert.equal(context.CourseCustomizer.initialized, false);
+  assert.equal(buttons.back.disabled, true);
+  assert.equal(buttons.next.disabled, true);
+  assert.equal(buttons.checkSingle.disabled, true);
   assert.equal(quizContent.children[0]?.id, "courseCustomizerError");
-  assert.equal(
-    quizContent.children[0]?.textContent,
-    "Custom answer tracking failed to initialize.",
+  assert.match(
+    quizContent.children[0]?.textContent ?? "",
+    /Custom answer tracking failed to initialize\./,
   );
+});
+
+test("answers entered before init finishes are reconciled into validAnswers", () => {
+  const input = {
+    value: "25",
+    addEventListener() {},
+  };
+  const questionItem = {
+    dataset: { type: "free_answer" },
+    getAttribute(name) {
+      return name === "data-question-meta"
+        ? JSON.stringify({ question_pro_id: 10 })
+        : null;
+    },
+    querySelector(selector) {
+      if (selector === 'input[type="text"], textarea') {
+        return input;
+      }
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+  };
+  const proceedButton = { disabled: true };
+
+  const { context } = loadAnswerChecker({
+    document: {
+      querySelector(selector) {
+        if (selector.includes("wpProQuiz_QuestionButton")) {
+          return proceedButton;
+        }
+        return null;
+      },
+      querySelectorAll(selector) {
+        if (selector === ".wpProQuiz_listItem") {
+          return [questionItem];
+        }
+        return [];
+      },
+    },
+  });
+
+  useQuestionProperties(context, {
+    10: { exercise_type: "COUNT", min: 1, max: 100 },
+  });
+
+  assert.equal(context.attachQuestionListeners(), true);
+  assert.equal(context.CourseCustomizer.questionsAreRight[10], true);
+  assert.equal(context.CourseCustomizer.validAnswers[10], "25");
+  assert.equal(proceedButton.disabled, false);
 });
 
 test("TIME validation allows durations above 24 hours within exercise bounds", () => {

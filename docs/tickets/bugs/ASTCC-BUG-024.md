@@ -1,7 +1,7 @@
 ---
 id: "ASTCC-BUG-024"
 title: "Fail closed on quiz initialization until tracked properties load"
-status: "open"
+status: "done"
 priority: "p1"
 type: "bug"
 area: "frontend"
@@ -63,3 +63,14 @@ quizzes keep native behavior with no error banner.
 
 - Identified during root-cause audit of missing production מבדק results (`v0.4.1-rc1`).
 - Logged for `v0.4.1-rc2` release candidate.
+- Updated `src/js/answer-checker-and-save.js` so `init()` disables quiz navigation and
+  submit buttons immediately after `validateDependencies()`, before awaiting
+  `loadQuestionExerciseProperties()`.
+- Added `enableAllQuizNavigationButtons()` to restore native controls cleanly for ordinary
+  quizzes with no tracked questions (no error banner, preserving `ASTCC-BUG-021`), while
+  failed property requests keep buttons disabled and show a Hebrew + English reload prompt.
+- Added `reconcileExistingAnswer()` in `attachQuestionListeners()` and pre-init value
+  alignment in `setupTimeInputs()` so values typed before initialization completes are
+  validated and never silently dropped.
+- Updated and expanded `tests/node/answer-checker-and-save.test.js` (`npm run test:js`
+  43/43 pass). Dedicated Playwright E2E regression coverage is tracked in `ASTCC-TOOL-014`.
